@@ -8,6 +8,7 @@
 <title>{% block title %}Отбор в футбольную академию {{ cfg.SITE_CITY }} | {{ cfg.SITE_NAME }}{% endblock %}</title>
 <meta name="description" content="{% block desc %}Отбор детей 6-16 лет в футбольную академию в {{ cfg.SITE_CITY }}. Первая тренировка бесплатно, решение тренера через 3 дня{% endblock %}">
 <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+<link rel="preconnect" href="https://images.unsplash.com">
 <link rel="preload" href="{{ url_for('static', filename='fonts/montserrat.woff') }}" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
@@ -67,7 +68,7 @@
       </div>
     </div>
     <div class="ftr-bottom">
-      <span>© {{ cfg.SITE_NAME }}</span>
+      <span>© {{ cfg.SITE_NAME }} · Фото: <a href="https://unsplash.com/license" target="_blank" rel="noopener noreferrer">Unsplash</a></span>
       <span><a href="{{ url_for('policy') }}">Политика конфиденциальности</a> &nbsp;·&nbsp; <a href="{{ url_for('consent') }}">Согласие на обработку персональных данных</a></span>
     </div>
   </div>

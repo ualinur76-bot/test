@@ -111,7 +111,7 @@ def create_app(test_config=None):
     def headers(resp):
         h = resp.headers
         h["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://images.unsplash.com; "
             "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
             "form-action 'self'; object-src 'none'; upgrade-insecure-requests"
         )

@@ -69,9 +69,9 @@ main{padding-top:76px}
 .hero-cols{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr)}
 .hero-cols div{background-size:cover;background-position:center;border-right:1px solid rgba(255,255,255,.12);animation:drift 18s ease-in-out infinite alternate}
 .hero-cols div:nth-child(2){animation-delay:-6s}.hero-cols div:nth-child(3){animation-delay:-12s}.hero-cols div:nth-child(4){animation-delay:-3s}
-.hc1{background-image:url("../img/hero-1.jpg")}.hc2{background-image:url("../img/hero-2.jpg")}.hc3{background-image:url("../img/hero-3.jpg")}.hc4{background-image:url("../img/hero-4.jpg")}
+.hc1{background-image:url("https://images.unsplash.com/photo-1600679472829-3044539ce8ed?ixlib=rb-4.1.0&auto=format&fit=crop&crop=focalpoint&fp-x=0.45&fp-y=0.65&w=900&h=1500&q=80"),url("../img/hero-1.jpg")}.hc2{background-image:url("https://images.unsplash.com/photo-1622659097972-68f1d8c1829f?ixlib=rb-4.1.0&auto=format&fit=crop&crop=focalpoint&fp-x=0.42&fp-y=0.55&w=900&h=1500&q=80"),url("../img/hero-2.jpg")}.hc3{background-image:url("https://images.unsplash.com/photo-1544333323-ec9ed3218dd1?ixlib=rb-4.1.0&auto=format&fit=crop&crop=focalpoint&fp-x=0.55&fp-y=0.5&w=900&h=1500&q=80"),url("../img/hero-3.jpg")}.hc4{background-image:url("https://images.unsplash.com/photo-1715277331635-386d4a875b25?ixlib=rb-4.1.0&auto=format&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.6&w=900&h=1500&q=80"),url("../img/hero-4.jpg")}
 @keyframes drift{from{background-position:center 30%}to{background-position:center 70%}}
-.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,20,20,.62),rgba(20,20,20,.78))}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,15,15,.55),rgba(15,15,15,.72))}
 .hero-in{position:relative;z-index:1;text-align:center;max-width:1100px;padding:72px var(--pad)}
 .hero h1{font-weight:300}
 .hero .lead{color:#e6e6e6;margin:22px auto 0;max-width:640px;font-size:clamp(15px,1.5vw,19px)}
@@ -193,7 +193,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
 
 /* ---------- Страх и отзыв (зигзаг) ---------- */
 .split{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,72px);align-items:stretch}
-.split-img{min-height:420px;background:url("../img/gallery-4.jpg") center/cover}
+.split-img{min-height:420px;background:url("https://images.unsplash.com/photo-1600077063877-22118d6290eb?ixlib=rb-4.1.0&auto=format&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&w=1200&h=1000&q=80") center/cover,url("../img/gallery-4.jpg") center/cover}
 .facts{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:0}
 .facts li{padding:18px 0;border-bottom:1px solid var(--line-d)}
 .facts li:first-child{border-top:1px solid var(--line-d)}
@@ -239,7 +239,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
 
 /* ---------- Страницы входа и кабинета ---------- */
 .auth{min-height:calc(100svh - 76px);display:grid;grid-template-columns:1fr 1fr}
-.auth-side{background:url("../img/hero-2.jpg") center/cover;position:relative}
+.auth-side{background:url("https://images.unsplash.com/photo-1544333323-ec9ed3218dd1?ixlib=rb-4.1.0&auto=format&fit=crop&crop=focalpoint&fp-x=0.55&fp-y=0.5&w=1200&h=1400&q=80") center/cover,url("../img/hero-2.jpg") center/cover;position:relative}
 .auth-side::after{content:"";position:absolute;inset:0;background:rgba(20,20,20,.55)}
 .auth-main{display:flex;align-items:center;justify-content:center;padding:48px var(--pad)}
 .auth-card{width:100%;max-width:420px}
