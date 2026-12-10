@@ -19,6 +19,8 @@ from flask import (Blueprint, Response, abort, current_app, flash, g, jsonify,
 from constants import (AGE_GROUPS, CHANNELS, EXPERIENCE, PERM_PRESETS, PERMS,
                        STATUSES)
 from db import now_iso, q, x
+from werkzeug.security import check_password_hash
+
 from security import (csv_safe, dec, enc, rate_limit, totp_new_secret,
                       totp_verify, valid_email)
 
@@ -77,12 +79,40 @@ def guard():
     if now - session.get("adm_seen", now) > IDLE_TTL:
         session.pop("adm_2fa", None)
     session["adm_seen"] = now
-    if request.endpoint in ("admin.two_fa", "admin.setup_2fa", "admin.asset"):
+    if request.endpoint in ("admin.two_fa", "admin.setup_2fa", "admin.confirm", "admin.asset"):
         return
+    if now - session.get("adm_2fa", 0) <= TWO_FA_TTL:
+        return
+    # Способ подтверждения: пароль (по умолчанию) или код из Google Authenticator (ADMIN_2FA=totp).
+    # У аккаунта без пароля (вход только через Google) всегда спрашивается код.
+    if _confirm_mode(g.user) == "password":
+        return redirect(url_for("admin.confirm"))
     if not g.user["totp_secret_enc"]:
         return redirect(url_for("admin.setup_2fa"))
-    if now - session.get("adm_2fa", 0) > TWO_FA_TTL:
-        return redirect(url_for("admin.two_fa"))
+    return redirect(url_for("admin.two_fa"))
+
+
+def _confirm_mode(u):
+    if os.environ.get("ADMIN_2FA", "password").lower() == "totp" or not u["password_hash"]:
+        return "totp"
+    return "password"
+
+
+@admin_bp.route("/confirm", methods=["GET", "POST"])
+@rate_limit("admconfirm", 10, 600, post_only=True)
+def confirm():
+    """Повторный ввод пароля перед входом в панель (раз в 8 часов и после 30 минут бездействия)."""
+    if _confirm_mode(g.user) != "password":
+        return redirect(url_for("admin.dashboard"))
+    if request.method == "POST":
+        if check_password_hash(g.user["password_hash"], request.form.get("password", "")):
+            session["adm_2fa"] = time.time()
+            _audit("admin_login", "password")
+            return redirect(url_for("admin.dashboard"))
+        _audit("admin_2fa_failed", "password")
+        time.sleep(0.5)
+        flash("Неверный пароль", "error")
+    return render_template("admin/confirm.html")
 
 
 @admin_bp.context_processor
