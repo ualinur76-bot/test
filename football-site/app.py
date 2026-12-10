@@ -454,8 +454,41 @@ def verify_google_id_token(id_token, client_id, nonce):
     return c
 
 
+def _setup_error_app(err):
+    """Если сайт не настроен, вместо ошибки 500 показываем, чего не хватает.
+    Значения переменных не показываются, только их имена."""
+    need = ["SECRET_KEY", "DATA_KEY", "ADMIN_PATH"]
+    missing = [k for k in need if not os.environ.get(k)]
+    if not (os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")):
+        missing.append("DATABASE_URL (подключите Neon: Storage → Create Database → Neon → Connect Project)")
+    if missing:
+        msg = "Не хватает переменных в Vercel → Settings → Environment Variables:"
+        items = missing
+    else:
+        msg = "Переменные на месте, но сайт не запустился. Тип ошибки:"
+        items = [type(err).__name__ + ": " + str(err)[:200].replace(os.environ.get("DATABASE_URL", "\x00"), "***")]
+    log.error("SETUP ERROR: %s %s", msg, items)
+    fallback = Flask(__name__)
+
+    @fallback.route("/", defaults={"path": ""})
+    @fallback.route("/<path:path>")
+    def setup_needed(path):
+        lis = "".join(f"<li>{k}</li>" for k in items)
+        html = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                "<title>Сайт настраивается</title><body style='font-family:sans-serif;max-width:640px;"
+                "margin:60px auto;padding:0 20px;line-height:1.5'><h1>Сайт ещё не настроен</h1>"
+                f"<p>{msg}</p><ul>{lis}</ul><p>После добавления: Deployments → ⋯ → Redeploy</p>")
+        return html, 503, {"Cache-Control": "no-store"}
+    return fallback
+
+
 # Vercel и gunicorn ищут переменную app в этом файле
-app = create_app()
+try:
+    app = create_app()
+except Exception as _e:  # noqa: BLE001
+    if not os.environ.get("VERCEL"):
+        raise
+    app = _setup_error_app(_e)
 
 if __name__ == "__main__":
     print("Сайт:   http://127.0.0.1:5000")
