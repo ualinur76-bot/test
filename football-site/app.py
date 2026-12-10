@@ -130,6 +130,28 @@ def create_app(test_config=None):
         h.pop("Server", None)
         return resp
 
+    _ver_cache = {}
+
+    @app.url_defaults
+    def static_version(endpoint, values):
+        """Добавляет к адресу стилей и скриптов отпечаток содержимого (?v=...).
+        Файл изменился: адрес изменился, и браузер с сервером Vercel сразу берут новую версию."""
+        if endpoint not in ("static", "admin.asset"):
+            return
+        name = values.get("filename") or values.get("name")
+        if not name:
+            return
+        folder = app.static_folder if endpoint == "static" else os.path.join(BASE, "admin_assets")
+        path = os.path.join(folder, name)
+        if path not in _ver_cache:
+            try:
+                with open(path, "rb") as f:
+                    _ver_cache[path] = hashlib.sha256(f.read()).hexdigest()[:10]
+            except OSError:
+                _ver_cache[path] = ""
+        if _ver_cache[path]:
+            values["v"] = _ver_cache[path]
+
     @app.template_filter("tel")
     def tel(v):
         return "+" + "".join(ch for ch in v if ch.isdigit())
