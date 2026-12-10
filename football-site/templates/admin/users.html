@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}Родители{% endblock %}
 {% block body %}
-<header class="top"><div><h1>Родители</h1><p class="muted">Аккаунтов: {{ rows|length }}</p></div></header>
+<header class="top"><div><h1>Родители</h1><p class="muted">Родителей с аккаунтом: {{ rows|length }}</p></div></header>
 <section class="card">
   <div class="rows users">
     <div class="row head"><span>Почта</span><span>Вход</span><span>Заявок</span><span>Последний вход</span><span></span></div>
@@ -11,7 +11,7 @@
       <span>{{ 'Google' if u.google_sub else '' }}{{ ' + ' if u.google_sub and u.password_hash }}{{ 'Пароль' if u.password_hash }}</span>
       <span>{{ u.apps }}</span>
       <span>{{ (u.last_login_at or '-')[:16] }}</span>
-      <span>{% if u.role != 'admin' %}<form method="post" action="{{ url_for('admin.block_user', uid=u.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="b b-sm {{ 'b-warn' if not u.is_blocked }}" type="submit">{{ 'Разблокировать' if u.is_blocked else 'Заблокировать' }}</button></form>{% endif %}</span>
+      <span>{% if 'owner' in can %}<form method="post" action="{{ url_for('admin.block_user', uid=u.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="b b-sm {{ 'b-warn' if not u.is_blocked }}" type="submit">{{ 'Разблокировать' if u.is_blocked else 'Заблокировать' }}</button></form>{% endif %}</span>
     </div>
     {% endfor %}
   </div>

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Приглашение в команду | {{ cfg.SITE_NAME }}{% endblock %}
+{% block main %}
+<section class="auth">
+  <div class="auth-side" aria-hidden="true"></div>
+  <div class="auth-main"><div class="auth-card">
+    <h1>Вас пригласили в&nbsp;команду</h1>
+    <p class="lead">Создайте пароль для {{ inv.email }}. Доступ в&nbsp;панели:</p>
+    <ul class="perm-list">{% for l in labels %}<li>{{ l }}</li>{% endfor %}</ul>
+    {% include "_flash.html" %}
+    <form method="post" novalidate>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="field"><label for="name">Ваше имя</label><input class="input" id="name" name="name" autocomplete="name" maxlength="80" required></div>
+      <div class="field"><label for="password">Пароль</label>
+        <div class="pw-wrap"><input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><button class="pw-toggle" type="button" data-pw-toggle="password">Показать</button></div>
+        <p class="hint">От 10 символов, буквы и&nbsp;цифры</p></div>
+      <button class="btn btn-solid btn-wide" type="submit">Войти в&nbsp;команду</button>
+    </form>
+    <p class="alt">Ссылка одноразовая и&nbsp;действует 72&nbsp;часа</p>
+  </div></div>
+</section>
+{% endblock %}

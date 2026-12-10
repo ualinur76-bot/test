@@ -2,21 +2,28 @@
 {% block title %}Обзор{% endblock %}
 {% block body %}
 <header class="top"><div><h1>Обзор</h1><p class="muted">Что происходит на сайте</p></div>
-  <a class="b b-dark" href="{{ url_for('admin.export_csv') }}">Скачать заявки в Excel</a></header>
+  {% if 'export' in can %}<a class="b b-dark" href="{{ url_for('admin.export_csv') }}">Скачать заявки в Excel</a>{% endif %}</header>
 
 <section class="kpis">
+  {% if 'view_stats' in can %}
+  <a class="kpi live" href="{{ url_for('admin.stats') }}"><span><i class="dot"></i>Сейчас на сайте</span><b data-online>{{ kpi.online }}</b><small>за последние 5 минут</small></a>
+  {% endif %}
+  {% if 'view_apps' in can %}
   <a class="kpi accent" href="{{ url_for('admin.applications', status='new') }}"><span>Ждут звонка</span><b>{{ kpi.new }}</b><small>новые заявки</small></a>
-  <div class="kpi"><span>Сегодня</span><b>{{ kpi.today }}</b><small>заявок</small></div>
-  <div class="kpi"><span>За 7 дней</span><b>{{ kpi.week }}</b><small>заявок</small></div>
-  <div class="kpi"><span>Прошли отбор</span><b>{{ kpi.passed_pct }}%</b><small>из {{ kpi.total }} заявок</small></div>
-  <a class="kpi" href="{{ url_for('admin.users') }}"><span>Аккаунтов</span><b>{{ kpi.users }}</b><small>родителей</small></a>
+  <div class="kpi"><span>Заявок сегодня</span><b>{{ kpi.today }}</b><small>за 7 дней: {{ kpi.week }}</small></div>
+  <div class="kpi"><span>Прошли отбор</span><b>{{ kpi.passed_pct }}%</b><small>из {{ total }} заявок</small></div>
+  {% endif %}
+  {% if 'view_stats' in can %}
+  <a class="kpi" href="{{ url_for('admin.stats') }}"><span>Посетителей сегодня</span><b>{{ kpi.visitors_today }}</b><small>подробнее в «Посещениях»</small></a>
+  {% endif %}
 </section>
 
+{% if 'view_apps' in can %}
 <section class="grid2">
   <div class="card">
     <h2>Заявки за 14 дней</h2>
     <div class="bars" role="img" aria-label="Заявки по дням">
-      {% for c in chart %}<div class="bar" title="{{ c.label }}: {{ c.value }}"><em>{{ c.value if c.value }}</em><i class="h{{ (c.h // 5) * 5 }}"></i><span>{{ c.label }}</span></div>{% endfor %}
+      {% for c in chart %}<div class="bar" title="{{ c.label }}: {{ c.value }}"><em>{{ c.value if c.value }}</em><i class="h{{ c.h }}"></i><span>{{ c.label }}</span></div>{% endfor %}
     </div>
   </div>
   <div class="card">
@@ -31,9 +38,11 @@
     {% endfor %}
   </div>
 </section>
-
 <section class="card">
   <div class="card-head"><h2>Новые заявки: позвоните первым</h2><a href="{{ url_for('admin.applications', status='new') }}">Все новые</a></div>
-  {% include "admin/_rows.html" %}
+  {% set rows = fresh %}{% include "admin/_rows.html" %}
 </section>
+{% elif not ('view_stats' in can) %}
+<section class="card"><p class="muted">Владелец пока не открыл вам разделы панели</p></section>
+{% endif %}
 {% endblock %}

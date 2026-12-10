@@ -257,6 +257,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
 .flash.ok{border-color:#4f9a2f;background:#f2faed;color:#2f5f1c}
 .pw-wrap{position:relative}
 .pw-toggle{position:absolute;right:0;top:0;height:54px;padding:0 14px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+.perm-list{margin:0 0 24px;padding-left:18px;color:#444;font-size:14px;line-height:1.8}
 .hint{font-size:12px;color:var(--muted);margin-top:6px}
 .page{padding:clamp(40px,6vw,80px) 0;min-height:calc(100svh - 76px)}
 .app-list{display:grid;gap:12px;margin-top:28px}

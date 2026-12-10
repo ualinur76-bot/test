@@ -1,0 +1,40 @@
+{% extends "admin/base.html" %}
+{% block title %}Посещения{% endblock %}
+{% block body %}
+<header class="top"><div><h1>Посещения</h1><p class="muted">Без cookie и без IP: люди считаются обезличенно</p></div></header>
+
+<section class="kpis">
+  <div class="kpi live"><span><i class="dot"></i>Сейчас на сайте</span><b data-online>{{ kpi.online }}</b><small>обновляется само каждые 30 секунд</small></div>
+  <div class="kpi"><span>Сегодня</span><b>{{ kpi.today }}</b><small>посетителей</small></div>
+  <div class="kpi"><span>За 7 дней</span><b>{{ kpi.week }}</b><small>посетителей</small></div>
+  <div class="kpi accent"><span>Оставили заявку</span>{% if kpi.conv is not none %}<b>{{ kpi.conv }}%</b>{% else %}<b class="sm">мало данных</b>{% endif %}<small>{{ kpi.week_apps }} заявок за 7 дней</small></div>
+</section>
+
+<section class="card">
+  <h2>Посетители за 14 дней</h2>
+  <div class="bars" role="img" aria-label="Посетители по дням">
+    {% for c in chart %}<div class="bar" title="{{ c.label }}: {{ c.value }} чел., {{ c.views }} просмотров"><em>{{ c.value if c.value }}</em><i class="h{{ c.h }}"></i><span>{{ c.label }}</span></div>{% endfor %}
+  </div>
+</section>
+
+<section class="grid3">
+  <div class="card">
+    <h2>Откуда пришли</h2>
+    {% for s in sources %}<div class="funnel"><span>{{ s.name }}</span><b>{{ s.pct }}%</b><i class="w{{ s.w }}"></i></div>
+    {% else %}<p class="muted">Пока нет данных</p>{% endfor %}
+    <p class="muted small mt-s">Для рекламы добавляйте к ссылке ?utm_source=instagram</p>
+  </div>
+  <div class="card">
+    <h2>С чего заходят</h2>
+    {% for d in devices %}<div class="funnel"><span>{{ d.name }}</span><b>{{ d.pct }}%</b><i class="w{{ d.w }}"></i></div>
+    {% else %}<p class="muted">Пока нет данных</p>{% endfor %}
+  </div>
+  <div class="card">
+    <h2>Время визитов за 7 дней</h2>
+    <div class="bars hours" role="img" aria-label="Посещения по часам">
+      {% for c in hours %}<div class="bar" title="{{ c.label }}:00, {{ c.value }}"><i class="h{{ c.h }}"></i><span>{{ c.label if loop.index0 % 3 == 0 else '' }}</span></div>{% endfor %}
+    </div>
+    <p class="muted small mt-s">Время Казахстана. Самое людное время удобно для звонков и постов</p>
+  </div>
+</section>
+{% endblock %}

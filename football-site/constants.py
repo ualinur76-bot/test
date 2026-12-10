@@ -11,3 +11,20 @@ STATUSES = {
     "new": "Новая", "called": "Связались", "invited": "Приглашён на отбор",
     "passed": "Прошёл отбор", "not_passed": "Развивающая группа", "cancelled": "Отменена",
 }
+
+# Права помощников в панели. Владелец (role=admin) может всё
+PERMS = {
+    "view_apps": "Смотреть заявки",
+    "edit_apps": "Менять статус и заметки",
+    "view_phones": "Видеть телефоны родителей",
+    "export": "Скачивать заявки в Excel",
+    "view_parents": "Смотреть список родителей",
+    "view_stats": "Смотреть посещения сайта",
+    "view_security": "Смотреть журнал безопасности",
+}
+# Готовые наборы, чтобы не ставить галочки вручную
+PERM_PRESETS = {
+    "Тренер": ["view_apps", "edit_apps", "view_phones"],
+    "Менеджер": ["view_apps", "edit_apps", "view_phones", "export", "view_parents", "view_stats"],
+    "Наблюдатель": ["view_apps", "view_stats"],
+}

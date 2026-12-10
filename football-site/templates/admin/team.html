@@ -1,0 +1,49 @@
+{% extends "admin/base.html" %}
+{% block title %}Команда{% endblock %}
+{% block body %}
+<header class="top"><div><h1>Команда</h1><p class="muted">Помощники видят в панели только то, что вы разрешили</p></div></header>
+
+{% if link %}
+<section class="card invite-ready">
+  <h2>Ссылка-приглашение готова</h2>
+  <p class="muted">Отправьте её помощнику в WhatsApp или на почту. Ссылка работает один раз, 72 часа. Больше она нигде не показывается</p>
+  <div class="secret" data-copy="{{ link }}"><span class="link-text">{{ link }}</span><button type="button" class="b b-sm" data-copy-btn>Скопировать</button></div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Пригласить помощника</h2>
+  <form method="post" action="{{ url_for('admin.team_invite') }}" class="perm-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input class="inp" type="email" name="email" placeholder="почта помощника, например coach@gmail.com" maxlength="254" required aria-label="Почта помощника">
+    <div class="presets"><span class="muted small">Быстро выбрать:</span>
+      {% for name, ps in presets.items() %}<button type="button" class="chip" data-preset="{{ ps|join(',') }}">{{ name }}</button>{% endfor %}</div>
+    <div class="checks">{% for key, label in PERMS.items() %}<label><input type="checkbox" name="p_{{ key }}"> {{ label }}</label>{% endfor %}</div>
+    <button class="b b-dark" type="submit">Создать ссылку-приглашение</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>В команде: {{ staff|length }}</h2>
+  {% for s in staff %}
+  <form method="post" action="{{ url_for('admin.team_update', uid=s.id) }}" class="member">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="member-head"><b>{{ s.name or s.email }}</b><small>{{ s.email }} · {% if s.totp_secret_enc %}защита входа включена{% else %}ещё не входил в панель{% endif %}{% if s.last_login_at %} · был {{ s.last_login_at[:16] }}{% endif %}</small></div>
+    {% set mine = (s.perms or '').split(',') %}
+    <div class="checks">{% for key, label in PERMS.items() %}<label><input type="checkbox" name="p_{{ key }}" {{ 'checked' if key in mine }}> {{ label }}</label>{% endfor %}</div>
+    <div class="member-actions"><button class="b b-sm b-dark" type="submit">Сохранить права</button>
+      <button class="b b-sm b-warn" type="submit" name="remove" value="1" data-confirm="Убрать {{ s.email }} из команды?">Убрать из команды</button></div>
+  </form>
+  {% else %}<p class="muted">Пока никого. Пригласите тренера или менеджера формой выше</p>{% endfor %}
+</section>
+
+{% if invites %}
+<section class="card">
+  <h2>Ждут принятия</h2>
+  {% for i in invites %}
+  <div class="row-lite"><span><b>{{ i.email }}</b><small>до {{ i.expires_at[:16] }} · {% for p in i.perms.split(',') %}{{ PERMS.get(p, p) }}{% if not loop.last %}, {% endif %}{% endfor %}</small></span>
+    <form method="post" action="{{ url_for('admin.team_invite_cancel', inv_id=i.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="b b-sm" type="submit">Отменить</button></form></div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

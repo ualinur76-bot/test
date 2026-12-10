@@ -11,7 +11,7 @@
   <div class="rows audit">
     <div class="row head"><span>Время (UTC)</span><span>Действие</span><span>Кто</span><span>IP</span></div>
     {% for r in rows %}
-    <div class="row {{ 'bad' if 'failed' in r.action }}"><span>{{ r.created_at }}</span><span><b>{{ r.action }}</b><small>{{ r.details }}</small></span><span>{{ r.email or '-' }}</span><span>{{ r.ip }}</span></div>
+    <div class="row {{ 'bad' if 'failed' in r.action }}"><span>{{ r.created_at }}</span><span><b>{{ ACTIONS.get(r.action, r.action) }}</b><small>{{ r.details }}</small></span><span>{{ r.email or '-' }}</span><span>{{ r.ip }}</span></div>
     {% endfor %}
   </div>
 </section>

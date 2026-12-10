@@ -4,7 +4,7 @@
   var csrf = document.querySelector('meta[name="csrf-token"]').content;
   var toast = document.getElementById("toast"), t;
   function say(msg) { toast.textContent = msg; toast.classList.add("on"); clearTimeout(t); t = setTimeout(function () { toast.classList.remove("on"); }, 1800); }
-  var base = location.pathname.replace(/\/(applications|users|audit)?\/?$/, "");
+  var base = location.pathname.replace(/\/(applications|users|audit|stats|team)?\/?$/, "");
   function save(id, payload, el) {
     fetch(base + "/applications/" + id, {
       method: "POST", credentials: "same-origin",
@@ -28,6 +28,24 @@
     note.addEventListener("blur", commit);
     note.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); note.blur(); } });
   });
+  /* Готовые наборы прав: ставят галочки одним нажатием */
+  document.querySelectorAll("[data-preset]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var want = b.dataset.preset.split(","), form = b.closest("form");
+      form.querySelectorAll("input[type=checkbox]").forEach(function (c) { c.checked = want.indexOf(c.name.slice(2)) !== -1; });
+    });
+  });
+  /* Подтверждение опасных действий */
+  document.querySelectorAll("[data-confirm]").forEach(function (b) {
+    b.addEventListener("click", function (e) { if (!window.confirm(b.dataset.confirm)) e.preventDefault(); });
+  });
+  /* Счётчик «сейчас на сайте» обновляется сам */
+  var online = document.querySelectorAll("[data-online]");
+  if (online.length) setInterval(function () {
+    if (document.visibilityState !== "visible") return;
+    fetch(base + "/stats/online", { credentials: "same-origin" }).then(function (r) { return r.json(); })
+      .then(function (d) { online.forEach(function (el) { el.textContent = d.online; }); }).catch(function () {});
+  }, 30000);
   var copy = document.querySelector("[data-copy-btn]");
   if (copy) copy.addEventListener("click", function () {
     navigator.clipboard.writeText(copy.parentNode.dataset.copy).then(function () { say("Ключ скопирован"); });

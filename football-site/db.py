@@ -32,7 +32,8 @@ TABLES = {
         failed_logins   INTEGER NOT NULL DEFAULT 0,
         locked_until    TEXT,
         created_at      TEXT NOT NULL,
-        last_login_at   TEXT""",
+        last_login_at   TEXT,
+        perms           TEXT NOT NULL DEFAULT ''""",
     "applications": """
         id              {pk},
         user_id         BIGINT REFERENCES users(id) ON DELETE SET NULL,
@@ -54,6 +55,25 @@ TABLES = {
         details     TEXT NOT NULL DEFAULT '',
         ip          TEXT NOT NULL DEFAULT '',
         created_at  TEXT NOT NULL""",
+    # приглашения помощников: в базе только хэш ссылки, саму ссылку видит лишь владелец
+    "invites": """
+        id          {pk},
+        email       TEXT NOT NULL,
+        perms       TEXT NOT NULL DEFAULT '',
+        token_hash  TEXT NOT NULL UNIQUE,
+        created_by  BIGINT,
+        created_at  TEXT NOT NULL,
+        expires_at  TEXT NOT NULL,
+        used_at     TEXT""",
+    # посещения без cookie и без IP: только суточный обезличенный отпечаток
+    "visits": """
+        id      {pk},
+        ts      DOUBLE PRECISION NOT NULL,
+        day     TEXT NOT NULL,
+        vhash   TEXT NOT NULL,
+        path    TEXT NOT NULL,
+        device  TEXT NOT NULL DEFAULT '',
+        source  TEXT NOT NULL DEFAULT ''""",
     # лимиты запросов хранятся в базе: на Vercel много копий сайта, память у них не общая
     "rate_hits": """
         id   {pk},
@@ -66,6 +86,8 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_app_user ON applications(user_id)",
     "CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)",
     "CREATE INDEX IF NOT EXISTS idx_rate ON rate_hits(k, ts)",
+    "CREATE INDEX IF NOT EXISTS idx_visits_ts ON visits(ts)",
+    "CREATE INDEX IF NOT EXISTS idx_visits_day ON visits(day)",
 ]
 
 
@@ -113,6 +135,8 @@ def init_db(app):
         conn = _connect_pg()
         for stmt in _schema_statements():
             conn.execute(stmt)
+        # обновление старой базы: новая колонка прав помощников
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS perms TEXT NOT NULL DEFAULT ''")
         conn.close()
     else:
         path = app.config["DATABASE"]
@@ -120,6 +144,9 @@ def init_db(app):
         conn = sqlite3.connect(path)
         for stmt in _schema_statements():
             conn.execute(stmt)
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
+        if "perms" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT ''")
         conn.commit()
         conn.close()
         try:

@@ -143,6 +143,12 @@
     });
   });
 
+  /* Сигнал «я на сайте» раз в минуту, пока вкладка открыта: для счётчика онлайн в панели */
+  setInterval(function () {
+    if (document.visibilityState !== "visible") return;
+    fetch("/api/ping", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf } }).catch(function () {});
+  }, 60000);
+
   /* Подтверждение удаления аккаунта */
   $$("[data-confirm]").forEach(function (f) {
     f.addEventListener("submit", function (e) { if (!window.confirm(f.dataset.confirm)) e.preventDefault(); });

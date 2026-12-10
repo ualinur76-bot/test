@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -25,7 +26,7 @@ from security import (check_csrf, clean_text, csrf_token, dec, enc, init_crypto,
 BASE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("site")
 
-from constants import AGE_GROUPS, CHANNELS, EXPERIENCE, STATUSES
+from constants import AGE_GROUPS, CHANNELS, EXPERIENCE, PERMS, STATUSES
 
 
 def load_env_file():
@@ -128,6 +129,9 @@ def create_app(test_config=None):
         elif g.get("user") or request.path.startswith(("/account", "/login", "/register")):
             h["Cache-Control"] = "no-store"
         h.pop("Server", None)
+        if (request.method == "GET" and resp.status_code == 200
+                and request.endpoint in TRACKED_PAGES):
+            track_visit(request.path)
         return resp
 
     _ver_cache = {}
@@ -158,7 +162,9 @@ def create_app(test_config=None):
 
     @app.context_processor
     def ctx():
-        return dict(csrf_token=csrf_token, cfg=app.config, user=g.get("user"),
+        u = g.get("user")
+        panel = bool(u and (u["role"] == "admin" or (u["perms"] or "")))
+        return dict(csrf_token=csrf_token, cfg=app.config, user=u, panel=panel,
                     AGE_GROUPS=AGE_GROUPS, STATUSES=STATUSES,
                     google_on=bool(app.config["GOOGLE_CLIENT_ID"]))
 
@@ -210,6 +216,64 @@ def create_app(test_config=None):
         mine = session.get("apps", [])[-5:]
         session["apps"] = mine + [app_id]
         return jsonify(ok=True, logged_in=bool(g.user))
+
+    @app.post("/api/ping")
+    def api_ping():
+        """Сигнал «я на сайте» раз в минуту: так панель видит, сколько людей онлайн."""
+        now = time.time()
+        if now - session.get("_ping", 0) >= 50:
+            session["_ping"] = now
+            track_visit("_ping")
+        return ("", 204)
+
+    # ---------- Приглашение помощника в команду ----------
+
+    def _invite_by_token(token):
+        if not token or len(token) > 100:
+            return None
+        th = hashlib.sha256(token.encode()).hexdigest()
+        inv = q("SELECT * FROM invites WHERE token_hash = ?", (th,), one=True)
+        if not inv or inv["used_at"] or inv["expires_at"] < now_iso():
+            return None
+        return inv
+
+    def _accept_invite(inv, user):
+        x("UPDATE users SET perms = ? WHERE id = ?", (inv["perms"], user["id"]))
+        x("UPDATE invites SET used_at = ? WHERE id = ?", (now_iso(), inv["id"]))
+        audit(user["id"], "staff_joined", inv["perms"])
+
+    @app.route("/invite/<token>", methods=["GET", "POST"])
+    @rate_limit("invite", 20, 600)
+    def invite(token):
+        inv = _invite_by_token(token)
+        if not inv:
+            abort(404)
+        if g.user:
+            if g.user["email"].lower() != inv["email"].lower():
+                flash(f"Приглашение для {inv['email']}. Выйдите и войдите под этой почтой", "error")
+                return redirect(url_for("account"))
+            if g.user["role"] != "admin":
+                _accept_invite(inv, g.user)
+            return redirect(app.config["ADMIN_PATH"] + "/")
+        existing = q("SELECT id FROM users WHERE email = ?", (inv["email"],), one=True)
+        if existing:
+            flash("Войдите в свой аккаунт, и приглашение примется само", "ok")
+            return redirect(url_for("login", next=f"/invite/{token}"))
+        if request.method == "POST":
+            name = clean_text(request.form.get("name"), 80)
+            pw = request.form.get("password", "")
+            err = "Укажите имя" if not name else password_problem(pw)
+            if err:
+                flash(err, "error")
+            else:
+                uid = x("INSERT INTO users (email, name, password_hash, created_at) VALUES (?,?,?,?)",
+                        (inv["email"], name, generate_password_hash(pw, "scrypt"), now_iso()))
+                u = q("SELECT * FROM users WHERE id = ?", (uid,), one=True)
+                _accept_invite(inv, u)
+                _login(q("SELECT * FROM users WHERE id = ?", (uid,), one=True))
+                return redirect(app.config["ADMIN_PATH"] + "/")
+        labels = [PERMS[p] for p in inv["perms"].split(",") if p in PERMS]
+        return render_template("invite.html", inv=inv, labels=labels)
 
     # ---------- Регистрация и вход ----------
 
@@ -422,6 +486,42 @@ def _bootstrap_admin(app):
         log.info("Администратор создан из ADMIN_EMAIL")
 
 DUMMY_HASH = generate_password_hash("dummy-password-for-timing", "scrypt")
+
+
+TRACKED_PAGES = {"index", "policy", "consent", "login", "register", "account"}
+BOT_RE = re.compile(r"bot|crawl|spider|slurp|preview|monitor|headless|python|curl|wget", re.I)
+SOURCES = {"instagram": "Instagram", "google": "Google", "yandex": "Яндекс", "2gis": "2ГИС",
+           "whatsapp": "WhatsApp", "wa.me": "WhatsApp", "t.me": "Telegram", "telegram": "Telegram",
+           "facebook": "Facebook", "tiktok": "TikTok", "youtube": "YouTube", "vk.com": "ВКонтакте"}
+
+
+def track_visit(path):
+    """Обезличенный учёт посещения. IP и cookie не сохраняются: отпечаток меняется каждые сутки."""
+    try:
+        ua = request.headers.get("User-Agent", "")[:300]
+        if not ua or BOT_RE.search(ua):
+            return
+        now = time.time()
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        raw = f"{os.environ.get('SECRET_KEY', '')}:{request.remote_addr}:{ua}:{day}"
+        vhash = hashlib.sha256(raw.encode()).hexdigest()[:16]
+        device = "mobile" if re.search(r"Mobi|Android|iPhone|iPad", ua) else "desktop"
+        source = ""
+        if path != "_ping":
+            utm = (request.args.get("utm_source") or "").lower()[:40]
+            ref = (request.referrer or "").lower()
+            host = re.sub(r"^https?://(www\.)?", "", ref).split("/")[0]
+            text = utm or host
+            if text and host != request.host.lower():
+                source = next((v for k, v in SOURCES.items() if k in text), text[:40])
+            elif not ref and not utm:
+                source = "Прямой заход"
+        if secrets.randbelow(200) == 0:
+            x("DELETE FROM visits WHERE ts < ?", (now - 120 * 86400,))
+        x("INSERT INTO visits (ts, day, vhash, path, device, source) VALUES (?,?,?,?,?,?)",
+          (now, day, vhash, path[:80], device, source))
+    except Exception as e:  # noqa: BLE001  учёт никогда не ломает страницу
+        log.warning("visit tracking failed: %s", type(e).__name__)
 
 
 def _session_ver(u):

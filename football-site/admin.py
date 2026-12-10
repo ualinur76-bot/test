@@ -1,25 +1,63 @@
-"""Админ-панель. Адрес задаётся в .env (ADMIN_PATH) и нигде на сайте не упоминается.
-Всем, кроме администратора, отвечает 404, будто страницы не существует.
-Вход: обычный аккаунт с ролью admin + код из Google Authenticator."""
+"""Панель управления. Адрес задаётся в .env (ADMIN_PATH) и нигде на сайте не упоминается.
+Всем, у кого нет доступа, отвечает 404, будто страницы не существует.
+Владелец (role=admin) может всё. Помощники видят только то, что им разрешил владелец.
+Вход в панель: аккаунт + код из Google Authenticator."""
 import csv
+import hashlib
 import io
 import os
+import secrets
 import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 
 from flask import (Blueprint, Response, abort, current_app, flash, g, jsonify,
                    redirect, render_template, request, send_from_directory,
                    session, url_for)
 
-from constants import AGE_GROUPS, CHANNELS, EXPERIENCE, STATUSES
+from constants import (AGE_GROUPS, CHANNELS, EXPERIENCE, PERM_PRESETS, PERMS,
+                       STATUSES)
 from db import now_iso, q, x
-from security import csv_safe, dec, enc, rate_limit, totp_new_secret, totp_verify
+from security import (csv_safe, dec, enc, rate_limit, totp_new_secret,
+                      totp_verify, valid_email)
 
 admin_bp = Blueprint("admin", __name__)
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin_assets")
 TWO_FA_TTL = 8 * 3600      # код 2FA спрашиваем раз в 8 часов
-IDLE_TTL = 30 * 60         # 30 минут бездействия: выход из админки
+IDLE_TTL = 30 * 60         # 30 минут бездействия: код снова
+INVITE_TTL_H = 72
+
+
+ACTIONS = {
+    "login": "Вход", "login_failed": "Неудачный вход", "register": "Регистрация",
+    "admin_login": "Вход в панель", "admin_2fa_failed": "Неверный код панели", "2fa_enabled": "Включена защита входа",
+    "app_status": "Статус заявки", "app_note": "Заметка к заявке", "app_deleted": "Заявка удалена",
+    "export_csv": "Скачаны заявки", "user_block": "Блокировка", "user_unblock": "Разблокировка",
+    "staff_invited": "Приглашение в команду", "staff_joined": "Помощник принял приглашение",
+    "staff_perms": "Изменены права", "staff_removed": "Убран из команды", "invite_cancelled": "Приглашение отменено",
+    "admin_granted": "Выданы права владельца", "account_deleted": "Аккаунт удалён",
+}
+
+
+def perms_of(u):
+    if not u:
+        return set()
+    if u["role"] == "admin":
+        return set(PERMS) | {"owner"}
+    return {p for p in (u["perms"] or "").split(",") if p in PERMS}
+
+
+def need(perm):
+    """Доступ к разделу только с нужным правом."""
+    def deco(fn):
+        @wraps(fn)
+        def wrapper(*a, **kw):
+            if perm not in g.perms:
+                abort(403)
+            return fn(*a, **kw)
+        return wrapper
+    return deco
 
 
 def _audit(action, details=""):
@@ -32,8 +70,9 @@ def guard():
     allow = os.environ.get("ADMIN_IP_ALLOWLIST", "").strip()
     if allow and request.remote_addr not in {a.strip() for a in allow.split(",")}:
         abort(404)
-    if not g.user or g.user["role"] != "admin":
-        abort(404)  # не выдаём даже факт существования админки
+    g.perms = perms_of(g.user)
+    if not g.perms:
+        abort(404)  # не выдаём даже факт существования панели
     now = time.time()
     if now - session.get("adm_seen", now) > IDLE_TTL:
         session.pop("adm_2fa", None)
@@ -48,8 +87,11 @@ def guard():
 
 @admin_bp.context_processor
 def admin_ctx():
-    n = q("SELECT COUNT(*) AS n FROM applications WHERE status = 'new'", one=True)["n"]
-    return dict(new_count=n)
+    perms = g.get("perms", set())
+    n = 0
+    if "view_apps" in perms:
+        n = q("SELECT COUNT(*) AS n FROM applications WHERE status = 'new'", one=True)["n"]
+    return dict(new_count=n, can=perms, PERMS=PERMS, ACTIONS=ACTIONS)
 
 
 @admin_bp.after_request
@@ -61,10 +103,9 @@ def no_cache(resp):
 
 @admin_bp.get("/assets/<path:name>")
 def asset(name):
-    # Скрипты и стили админки отдаются только администратору, в публичной папке их нет
     if name not in ("admin.js", "admin.css"):
         abort(404)
-    return send_from_directory(ASSETS, name, max_age=0)
+    return send_from_directory(ASSETS, name, max_age=31536000 if request.args.get("v") else 0)
 
 
 # ---------- Двухфакторная защита ----------
@@ -115,67 +156,99 @@ def exit_admin():
     return redirect(url_for("index"))
 
 
-# ---------- Обзор ----------
+# ---------- Заявки: общие функции ----------
+
+APP_SQL = ("SELECT a.*, u.email AS parent_email, u.name AS parent_name FROM applications a "
+           "LEFT JOIN users u ON u.id = a.user_id")
+SOURCE_LABELS = {"quiz": "анкета", "hero": "первый экран", "final": "форма внизу",
+                 "card": "карточка группы", "site": "сайт", "coaches": "блок тренеров"}
+
+
+def _mask(phone):
+    return phone[:5] + " *** ** " + phone[-2:] if len(phone) > 7 else "***"
+
 
 def _app_row(r):
+    phone = dec(r["phone_enc"])
+    show = "view_phones" in g.perms
     return dict(
-        id=r["id"], child=dec(r["child_name_enc"]), phone=dec(r["phone_enc"]),
-        age=AGE_GROUPS.get(r["age_group"], "Не выбран"), age_key=r["age_group"],
-        exp=EXPERIENCE.get(r["experience"], "-"), channel=CHANNELS.get(r["channel"], r["channel"]),
-        channel_key=r["channel"], status=r["status"], source=r["source"],
-        note=dec(r["admin_note_enc"]) if r["admin_note_enc"] else "",
-        created=r["created_at"], has_account=bool(r["user_id"]),
+        id=r["id"], child=dec(r["child_name_enc"]), phone=phone if show else _mask(phone), phone_ok=show,
+        age=AGE_GROUPS.get(r["age_group"], "Не выбран"), exp=EXPERIENCE.get(r["experience"], "-"),
+        channel=CHANNELS.get(r["channel"], r["channel"]), channel_key=r["channel"], status=r["status"],
+        source=SOURCE_LABELS.get(r["source"], r["source"]),
+        note=dec(r["admin_note_enc"]) if r["admin_note_enc"] else "", created=r["created_at"],
+        parent=(r["parent_name"] or r["parent_email"] or "") if r["user_id"] else "",
+        parent_email=r["parent_email"] or "",
     )
 
+
+def _online():
+    return q("SELECT COUNT(DISTINCT vhash) AS n FROM visits WHERE ts > ?", (time.time() - 300,), one=True)["n"]
+
+
+def _bars(rows, key="value"):
+    top = max([r[key] for r in rows] + [1])
+    for r in rows:
+        r["h"] = round(r[key] / top * 100) // 5 * 5
+    return rows
+
+
+# ---------- Обзор ----------
 
 @admin_bp.get("/")
 def dashboard():
     today = datetime.now(timezone.utc).date()
     days = [(today - timedelta(days=i)) for i in range(13, -1, -1)]
     since = days[0].strftime("%Y-%m-%d")
-    per_day = Counter(r["d"] for r in q(
-        "SELECT substr(created_at,1,10) AS d FROM applications WHERE created_at >= ?", (since,)))
-    chart = [dict(label=d.strftime("%d.%m"), value=per_day.get(d.strftime("%Y-%m-%d"), 0)) for d in days]
-    top = max([c["value"] for c in chart] + [1])
-    for c in chart:
-        c["h"] = round(c["value"] / top * 100)
-
-    by_status = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) AS n FROM applications GROUP BY status")}
-    total = sum(by_status.values())
-    kpi = dict(
-        today=per_day.get(today.strftime("%Y-%m-%d"), 0),
-        week=sum(c["value"] for c in chart[-7:]),
-        new=by_status.get("new", 0),
-        users=q("SELECT COUNT(*) AS n FROM users", one=True)["n"],
-        passed_pct=round(by_status.get("passed", 0) / total * 100) if total else 0,
-        total=total,
-    )
-    by_age = {r["age_group"]: r["n"] for r in q("SELECT age_group, COUNT(*) AS n FROM applications GROUP BY age_group")}
-    fresh = [_app_row(r) for r in q("SELECT * FROM applications WHERE status = 'new' ORDER BY id DESC LIMIT 8")]
-    return render_template("admin/dashboard.html", kpi=kpi, chart=chart, by_status=by_status,
-                           by_age=by_age, fresh=fresh, total=total)
+    ctx = dict(kpi={}, chart=[], fresh=[], by_status={}, by_age={}, total=0)
+    if "view_apps" in g.perms:
+        per_day = Counter(r["d"] for r in q(
+            "SELECT substr(created_at,1,10) AS d FROM applications WHERE created_at >= ?", (since,)))
+        chart = _bars([dict(label=d.strftime("%d.%m"), value=per_day.get(d.strftime("%Y-%m-%d"), 0)) for d in days])
+        by_status = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) AS n FROM applications GROUP BY status")}
+        total = sum(by_status.values())
+        ctx.update(
+            chart=chart, by_status=by_status, total=total,
+            by_age={r["age_group"]: r["n"] for r in q("SELECT age_group, COUNT(*) AS n FROM applications GROUP BY age_group")},
+            fresh=[_app_row(r) for r in q(APP_SQL + " WHERE a.status = 'new' ORDER BY a.id DESC LIMIT 8")],
+        )
+        ctx["kpi"].update(
+            today=per_day.get(today.strftime("%Y-%m-%d"), 0), week=sum(c["value"] for c in chart[-7:]),
+            new=by_status.get("new", 0),
+            passed_pct=round(by_status.get("passed", 0) / total * 100) if total else 0,
+        )
+    if "view_stats" in g.perms:
+        ctx["kpi"]["online"] = _online()
+        ctx["kpi"]["visitors_today"] = q(
+            "SELECT COUNT(DISTINCT vhash) AS n FROM visits WHERE day = ?", (today.strftime("%Y-%m-%d"),), one=True)["n"]
+    return render_template("admin/dashboard.html", **ctx)
 
 
 # ---------- Заявки ----------
 
 @admin_bp.get("/applications")
+@need("view_apps")
 def applications():
     status = request.args.get("status", "")
     age = request.args.get("age", "")
     search = request.args.get("q", "").strip().lower()[:60]
-    sql, params = "SELECT * FROM applications WHERE 1=1", []
+    sql, params = APP_SQL + " WHERE 1=1", []
     if status in STATUSES:
-        sql += " AND status = ?"; params.append(status)
+        sql += " AND a.status = ?"; params.append(status)
     if age in AGE_GROUPS:
-        sql += " AND age_group = ?"; params.append(age)
-    rows = [_app_row(r) for r in q(sql + " ORDER BY id DESC LIMIT 1000", params)]
+        sql += " AND a.age_group = ?"; params.append(age)
+    raw = q(sql + " ORDER BY a.id DESC LIMIT 1000", params)
+    rows = [_app_row(r) for r in raw]
     if search:  # данные зашифрованы, поэтому ищем после расшифровки
         digits = "".join(ch for ch in search if ch.isdigit())
-        rows = [r for r in rows if search in r["child"].lower() or (digits and digits in r["phone"])]
+        full = {r["id"]: dec(r["phone_enc"]) for r in raw} if digits else {}
+        rows = [r for r in rows if search in r["child"].lower() or search in r["parent_email"].lower()
+                or (digits and "view_phones" in g.perms and digits in full.get(r["id"], ""))]
     return render_template("admin/applications.html", rows=rows, f_status=status, f_age=age, f_q=search)
 
 
 @admin_bp.post("/applications/<int:app_id>")
+@need("edit_apps")
 def update_application(app_id):
     data = request.get_json(silent=True) or {}
     r = q("SELECT id, status FROM applications WHERE id = ?", (app_id,), one=True)
@@ -195,6 +268,7 @@ def update_application(app_id):
 
 
 @admin_bp.post("/applications/<int:app_id>/delete")
+@need("owner")
 def delete_application(app_id):
     x("DELETE FROM applications WHERE id = ?", (app_id,))
     _audit("app_deleted", f"#{app_id}")
@@ -203,41 +277,161 @@ def delete_application(app_id):
 
 
 @admin_bp.get("/applications/export.csv")
+@need("export")
 def export_csv():
     buf = io.StringIO()
     buf.write("﻿")  # чтобы Excel правильно показал кириллицу
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["№", "Дата", "Ребёнок", "Телефон", "Возраст", "Опыт", "Связь", "Статус", "Заметка"])
-    for r in (_app_row(r) for r in q("SELECT * FROM applications ORDER BY id DESC")):
-        w.writerow([csv_safe(v) for v in (r["id"], r["created"], r["child"], r["phone"], r["age"],
-                                          r["exp"], r["channel"], STATUSES[r["status"]], r["note"])])
+    w.writerow(["№", "Дата", "Ребёнок", "Телефон", "Возраст", "Опыт", "Связь", "Откуда", "Родитель", "Статус", "Заметка"])
+    for r in (_app_row(r) for r in q(APP_SQL + " ORDER BY a.id DESC")):
+        w.writerow([csv_safe(v) for v in (r["id"], r["created"], r["child"], r["phone"], r["age"], r["exp"],
+                                          r["channel"], r["source"], r["parent_email"], STATUSES[r["status"]], r["note"])])
     _audit("export_csv")
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=zayavki.csv"})
 
 
-# ---------- Пользователи ----------
+# ---------- Посещения ----------
+
+@admin_bp.get("/stats")
+@need("view_stats")
+def stats():
+    today = datetime.now(timezone.utc).date()
+    days = [(today - timedelta(days=i)) for i in range(13, -1, -1)]
+    since14, since7 = days[0].strftime("%Y-%m-%d"), days[7].strftime("%Y-%m-%d")
+    per_day = {r["day"]: r for r in q(
+        "SELECT day, COUNT(DISTINCT vhash) AS visitors, "
+        "SUM(CASE WHEN path <> '_ping' THEN 1 ELSE 0 END) AS views "
+        "FROM visits WHERE day >= ? GROUP BY day", (since14,))}
+    chart = _bars([dict(label=d.strftime("%d.%m"),
+                        value=int((per_day.get(d.strftime("%Y-%m-%d")) or {"visitors": 0})["visitors"]),
+                        views=int((per_day.get(d.strftime("%Y-%m-%d")) or {"views": 0})["views"] or 0))
+                   for d in days])
+    week_visitors = sum(c["value"] for c in chart[-7:])
+    week_apps = q("SELECT COUNT(*) AS n FROM applications WHERE created_at >= ?", (since7,), one=True)["n"]
+
+    def share(sql):
+        rows = [dict(name=r["k"], n=r["n"]) for r in q(sql, (since7,))]
+        total = sum(r["n"] for r in rows) or 1
+        for r in rows:
+            r["pct"] = round(r["n"] / total * 100)
+            r["w"] = r["pct"] // 5 * 5
+        return rows
+
+    devices = share("SELECT device AS k, COUNT(DISTINCT vhash) AS n FROM visits WHERE day >= ? GROUP BY device ORDER BY n DESC")
+    for d in devices:
+        d["name"] = {"mobile": "Телефон", "desktop": "Компьютер"}.get(d["name"], d["name"])
+    sources = share("SELECT source AS k, COUNT(DISTINCT vhash) AS n FROM visits WHERE day >= ? "
+                    "AND source <> '' GROUP BY source ORDER BY n DESC LIMIT 6")
+    hours = Counter(int(datetime.fromtimestamp(r["ts"], timezone(timedelta(hours=5))).hour) for r in q(
+        "SELECT ts FROM visits WHERE day >= ? AND path <> '_ping'", (since7,)))
+    hours_chart = _bars([dict(label=f"{h:02d}", value=hours.get(h, 0)) for h in range(24)])
+    kpi = dict(online=_online(), today=chart[-1]["value"], week=week_visitors,
+               conv=None, week_apps=week_apps)
+    # процент считаем, только когда данных достаточно, иначе он вводит в заблуждение
+    if week_visitors >= 20 and week_apps <= week_visitors:
+        kpi["conv"] = round(week_apps / week_visitors * 100, 1)
+    return render_template("admin/stats.html", kpi=kpi, chart=chart, devices=devices, sources=sources,
+                           hours=hours_chart)
+
+
+@admin_bp.get("/stats/online")
+@need("view_stats")
+def stats_online():
+    return jsonify(online=_online())
+
+
+# ---------- Родители ----------
 
 @admin_bp.get("/users")
+@need("view_parents")
 def users():
     rows = q("SELECT u.*, (SELECT COUNT(*) FROM applications a WHERE a.user_id = u.id) AS apps "
-             "FROM users u ORDER BY u.id DESC LIMIT 1000")
+             "FROM users u WHERE u.role <> 'admin' AND u.perms = '' ORDER BY u.id DESC LIMIT 1000")
     return render_template("admin/users.html", rows=rows)
 
 
 @admin_bp.post("/users/<int:uid>/block")
+@need("owner")
 def block_user(uid):
     u = q("SELECT * FROM users WHERE id = ?", (uid,), one=True)
     if not u or u["role"] == "admin":
         abort(400)
     x("UPDATE users SET is_blocked = ? WHERE id = ?", (0 if u["is_blocked"] else 1, uid))
     _audit("user_unblock" if u["is_blocked"] else "user_block", u["email"])
-    return redirect(url_for("admin.users"))
+    return redirect(request.referrer or url_for("admin.users"))
+
+
+# ---------- Команда (только владелец) ----------
+
+def _form_perms():
+    return ",".join(p for p in PERMS if request.form.get("p_" + p))
+
+
+@admin_bp.get("/team")
+@need("owner")
+def team():
+    staff = q("SELECT id, email, name, perms, is_blocked, last_login_at, totp_secret_enc FROM users "
+              "WHERE perms <> '' AND role <> 'admin' ORDER BY id")
+    invites = q("SELECT id, email, perms, expires_at FROM invites WHERE used_at IS NULL AND expires_at > ? "
+                "ORDER BY id DESC", (now_iso(),))
+    link = session.pop("new_invite_link", None)
+    return render_template("admin/team.html", staff=staff, invites=invites, presets=PERM_PRESETS, link=link)
+
+
+@admin_bp.post("/team/invite")
+@need("owner")
+@rate_limit("invite_create", 20, 3600)
+def team_invite():
+    email = (request.form.get("email") or "").strip().lower()[:254]
+    perms = _form_perms()
+    if not valid_email(email):
+        flash("Проверьте почту помощника", "error")
+    elif not perms:
+        flash("Отметьте хотя бы одно право", "error")
+    elif q("SELECT 1 AS one FROM users WHERE email = ? AND role = 'admin'", (email,), one=True):
+        flash("Это почта владельца", "error")
+    else:
+        token = secrets.token_urlsafe(32)
+        expires = (datetime.now(timezone.utc) + timedelta(hours=INVITE_TTL_H)).strftime("%Y-%m-%d %H:%M:%S")
+        x("UPDATE invites SET used_at = ? WHERE email = ? AND used_at IS NULL", ("отменено", email))
+        x("INSERT INTO invites (email, perms, token_hash, created_by, created_at, expires_at) VALUES (?,?,?,?,?,?)",
+          (email, perms, hashlib.sha256(token.encode()).hexdigest(), g.user["id"], now_iso(), expires))
+        _audit("staff_invited", f"{email}: {perms}")
+        session["new_invite_link"] = url_for("invite", token=token, _external=True)
+    return redirect(url_for("admin.team"))
+
+
+@admin_bp.post("/team/<int:uid>")
+@need("owner")
+def team_update(uid):
+    u = q("SELECT * FROM users WHERE id = ? AND role <> 'admin'", (uid,), one=True)
+    if not u:
+        abort(404)
+    if request.form.get("remove"):
+        x("UPDATE users SET perms = '' WHERE id = ?", (uid,))
+        _audit("staff_removed", u["email"])
+        flash(f"{u['email']} больше не в команде", "ok")
+    else:
+        perms = _form_perms()
+        x("UPDATE users SET perms = ? WHERE id = ?", (perms, uid))
+        _audit("staff_perms", f"{u['email']}: {perms or 'нет прав'}")
+        flash("Права сохранены" if perms else f"{u['email']} больше не в команде", "ok")
+    return redirect(url_for("admin.team"))
+
+
+@admin_bp.post("/team/invite/<int:inv_id>/cancel")
+@need("owner")
+def team_invite_cancel(inv_id):
+    x("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL", ("отменено", inv_id))
+    _audit("invite_cancelled", f"#{inv_id}")
+    return redirect(url_for("admin.team"))
 
 
 # ---------- Журнал безопасности ----------
 
 @admin_bp.get("/audit")
+@need("view_security")
 def audit():
     rows = q("SELECT a.*, u.email FROM audit_log a LEFT JOIN users u ON u.id = a.user_id "
              "ORDER BY a.id DESC LIMIT 300")

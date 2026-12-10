@@ -5,6 +5,7 @@
   {% include "_flash.html" %}
   <span class="tag">личный кабинет</span>
   <h1>{{ user.name or user.email }}</h1>
+  {% if panel %}<p class="lead"><a class="btn btn-solid" href="{{ cfg.ADMIN_PATH }}/">Открыть панель управления</a></p>{% endif %}
   {% if apps %}
   <div class="app-list">
     {% for a in apps %}
