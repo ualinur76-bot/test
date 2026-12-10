@@ -253,6 +253,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
 .alt{margin-top:22px;font-size:14px;color:var(--muted)}
 .alt a{color:var(--ink);font-weight:600}
 .flash{padding:12px 14px;margin-bottom:16px;font-size:14px;border-left:3px solid var(--error);background:#fff3f2;color:#8a2b27}
+.page-flash{padding-top:16px;padding-bottom:4px}
 .flash.ok{border-color:#4f9a2f;background:#f2faed;color:#2f5f1c}
 .pw-wrap{position:relative}
 .pw-toggle{position:absolute;right:0;top:0;height:54px;padding:0 14px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}

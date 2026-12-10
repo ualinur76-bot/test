@@ -40,13 +40,17 @@ def load_env_file():
 
 def create_app(test_config=None):
     load_env_file()
+    db.configure()
     app = Flask(__name__, static_folder="static", template_folder="templates")
-    prod = os.environ.get("APP_ENV", "development") == "production"
+    on_vercel = bool(os.environ.get("VERCEL"))
+    prod = on_vercel or os.environ.get("APP_ENV", "development") == "production"
 
     secret = os.environ.get("SECRET_KEY")
     data_key = os.environ.get("DATA_KEY")
     if prod and (not secret or not data_key or not os.environ.get("ADMIN_PATH")):
         raise RuntimeError("В боевом режиме обязательны SECRET_KEY, DATA_KEY и ADMIN_PATH (см. .env.example)")
+    if on_vercel and not db.IS_PG:
+        raise RuntimeError("На Vercel нужна база Postgres: добавьте DATABASE_URL (Neon) в Environment Variables")
     if not secret or not data_key:
         # Для разработки создаём ключи один раз и храним в .env
         secret = secret or secrets.token_urlsafe(48)
@@ -70,6 +74,7 @@ def create_app(test_config=None):
         GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID", ""),
         GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
         ADMIN_PATH="/" + os.environ["ADMIN_PATH"].strip("/"),
+        ADMIN_EMAIL=os.environ.get("ADMIN_EMAIL", "").strip().lower(),
         SITE_NAME=os.environ.get("SITE_NAME", "Академия Старт"),
         SITE_CITY=os.environ.get("SITE_CITY", "Кызылорда"),
         SITE_PHONE=os.environ.get("SITE_PHONE", "+7 (700) 000-00-00"),
@@ -79,11 +84,12 @@ def create_app(test_config=None):
     )
     if test_config:
         app.config.update(test_config)
-    if os.environ.get("TRUST_PROXY") == "1":
+    if on_vercel or os.environ.get("TRUST_PROXY") == "1":
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     init_crypto(os.environ["DATA_KEY"])
     db.init_db(app)
+    _bootstrap_admin(app)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     # ---------- Общие проверки для каждого запроса ----------
@@ -306,7 +312,11 @@ def create_app(test_config=None):
         if not u:
             u = q("SELECT * FROM users WHERE email = ?", (email,), one=True)
             if u:
-                x("UPDATE users SET google_sub = ? WHERE id = ?", (sub, u["id"]))
+                # Почта при регистрации паролем не подтверждалась. Google подтвердил, что почта
+                # принадлежит этому человеку, поэтому чужой пароль на этой почте сбрасываем.
+                x("UPDATE users SET google_sub = ?, password_hash = NULL WHERE id = ?", (sub, u["id"]))
+                if u["password_hash"]:
+                    flash("Вход по паролю для этой почты отключён, входите через Google", "ok")
             else:
                 uid = x("INSERT INTO users (email, name, google_sub, created_at) VALUES (?,?,?,?)",
                         (email, clean_text(claims.get("name", ""), 80), sub, now_iso()))
@@ -315,6 +325,11 @@ def create_app(test_config=None):
         if u["is_blocked"]:
             flash("Аккаунт заблокирован. Напишите нам", "error")
             return redirect(url_for("login"))
+        # Первый администратор: владелец входит через Google с почтой из ADMIN_EMAIL
+        if app.config["ADMIN_EMAIL"] and email == app.config["ADMIN_EMAIL"] and u["role"] != "admin":
+            x("UPDATE users SET role = 'admin' WHERE id = ?", (u["id"],))
+            audit(u["id"], "admin_granted", "ADMIN_EMAIL")
+            u = q("SELECT * FROM users WHERE id = ?", (u["id"],), one=True)
         audit(u["id"], "login", "google")
         _login(u)
         return redirect(url_for("account"))
@@ -361,6 +376,28 @@ def create_app(test_config=None):
 
 
 # ---------- Вспомогательное ----------
+
+def _bootstrap_admin(app):
+    """Первый админ из переменных ADMIN_EMAIL и ADMIN_PASSWORD (удобно на Vercel).
+    Срабатывает, только пока в базе нет ни одного администратора."""
+    email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+    pw = os.environ.get("ADMIN_PASSWORD", "")
+    if not (email and pw):
+        return
+    with app.app_context():
+        if q("SELECT 1 AS one FROM users WHERE role = 'admin'", one=True):
+            return
+        if not valid_email(email) or password_problem(pw):
+            log.warning("ADMIN_PASSWORD слишком простой или ADMIN_EMAIL неверный: админ не создан")
+            return
+        h = generate_password_hash(pw, "scrypt")
+        u = q("SELECT id FROM users WHERE email = ?", (email,), one=True)
+        if u:
+            x("UPDATE users SET role = 'admin', password_hash = ?, is_blocked = 0 WHERE id = ?", (h, u["id"]))
+        else:
+            x("INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?,?,?,?,?)",
+              (email, "Администратор", h, "admin", now_iso()))
+        log.info("Администратор создан из ADMIN_EMAIL")
 
 DUMMY_HASH = generate_password_hash("dummy-password-for-timing", "scrypt")
 
@@ -417,10 +454,10 @@ def verify_google_id_token(id_token, client_id, nonce):
     return c
 
 
-app = create_app() if os.environ.get("APP_ENV") == "production" else None
+# Vercel и gunicorn ищут переменную app в этом файле
+app = create_app()
 
 if __name__ == "__main__":
-    application = create_app()
     print("Сайт:   http://127.0.0.1:5000")
-    print("Админка: http://127.0.0.1:5000" + application.config["ADMIN_PATH"])
-    application.run(debug=False, port=int(os.environ.get("PORT", 5000)))
+    print("Админка: http://127.0.0.1:5000" + app.config["ADMIN_PATH"])
+    app.run(debug=False, port=int(os.environ.get("PORT", 5000)))

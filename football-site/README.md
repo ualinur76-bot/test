@@ -31,6 +31,27 @@ python app.py
 Первый вход в админку: войдите на сайте под почтой админа, откройте секретный адрес и подключите
 Google Authenticator (ключ покажут на экране). Дальше панель каждые 8 часов спрашивает 6-значный код.
 
+## Запуск на Vercel + Neon (бесплатно)
+
+1. **GitHub.** Загрузите содержимое этой папки в репозиторий (у вас это папка `football-site`).
+   Файлы `.env` и `instance/` не загружайте.
+2. **Vercel → ваш проект → Settings → General → Root Directory:** укажите `football-site`, сохраните.
+3. **База.** Vercel → вкладка **Storage** → **Create Database** → **Neon** (Serverless Postgres) →
+   регион Frankfurt → Create → **Connect Project** к этому проекту.
+   Vercel сам добавит переменную `DATABASE_URL`.
+4. **Settings → Environment Variables:** добавьте `SECRET_KEY`, `DATA_KEY`, `ADMIN_PATH`, `ADMIN_EMAIL`,
+   `ADMIN_PASSWORD` (значения в файле `vercel-keys.txt`, который я прислал отдельно).
+   По желанию: `SITE_PHONE`, `SITE_WHATSAPP`, `SITE_TELEGRAM`, `SITE_CITY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+5. **Deployments →** у последней сборки **⋯ → Redeploy.**
+6. Откройте `https://ваш-сайт.vercel.app/login`, войдите почтой `ADMIN_EMAIL` и паролем `ADMIN_PASSWORD`,
+   затем откройте адрес `ADMIN_PATH` и подключите Google Authenticator.
+   После этого переменную `ADMIN_PASSWORD` можно удалить.
+
+Если вместо сайта ошибка 500: Vercel → Deployments → сборка → **Logs**. В первой строке ошибки будет написано,
+какой переменной не хватает.
+
+Для входа через Google укажите в Google Cloud адрес возврата `https://ваш-сайт.vercel.app/auth/google/callback`.
+
 ## Запуск на сервере (Ubuntu)
 
 1. Скопируйте папку в `/srv/start`, создайте пользователя `start` и виртуальное окружение:

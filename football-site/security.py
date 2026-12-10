@@ -5,9 +5,7 @@ import hmac
 import re
 import secrets
 import struct
-import threading
 import time
-from collections import defaultdict, deque
 from functools import wraps
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -38,29 +36,19 @@ def check_csrf():
 
 
 # ---------- Лимиты запросов (защита от перебора паролей и спама) ----------
+# Хранятся в базе, потому что на Vercel работает много копий сайта одновременно.
+# Вместо IP в базу пишется только его хэш.
 
-class RateLimiter:
-    """Скользящее окно в памяти. Для нескольких серверов заменить на Redis."""
-
-    def __init__(self):
-        self._hits = defaultdict(deque)
-        self._lock = threading.Lock()
-
-    def hit(self, key: str, limit: int, window: int) -> bool:
-        now = time.monotonic()
-        with self._lock:
-            q = self._hits[key]
-            while q and q[0] <= now - window:
-                q.popleft()
-            if len(q) >= limit:
-                return False
-            q.append(now)
-            if len(self._hits) > 50000:  # защита памяти
-                self._hits.clear()
-            return True
-
-
-limiter = RateLimiter()
+def _hit(key: str, limit: int, window: int) -> bool:
+    from db import q, x
+    now = time.time()
+    if secrets.randbelow(20) == 0:  # изредка чистим старые записи
+        x("DELETE FROM rate_hits WHERE ts < ?", (now - 86400,))
+    n = q("SELECT COUNT(*) AS n FROM rate_hits WHERE k = ? AND ts > ?", (key, now - window), one=True)["n"]
+    if n >= limit:
+        return False
+    x("INSERT INTO rate_hits (k, ts) VALUES (?, ?)", (key, now))
+    return True
 
 
 def rate_limit(bucket: str, limit: int, window: int, post_only: bool = False):
@@ -69,8 +57,9 @@ def rate_limit(bucket: str, limit: int, window: int, post_only: bool = False):
         def wrapper(*a, **kw):
             if current_app.config.get("TESTING_NO_LIMITS") or (post_only and request.method == "GET"):
                 return fn(*a, **kw)
-            key = f"{bucket}:{request.remote_addr}"
-            if not limiter.hit(key, limit, window):
+            raw = f"{current_app.config['SECRET_KEY']}:{request.remote_addr}"
+            key = bucket + ":" + hashlib.sha256(raw.encode()).hexdigest()[:24]
+            if not _hit(key, limit, window):
                 abort(429)
             return fn(*a, **kw)
         return wrapper

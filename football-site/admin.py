@@ -242,6 +242,6 @@ def audit():
     rows = q("SELECT a.*, u.email FROM audit_log a LEFT JOIN users u ON u.id = a.user_id "
              "ORDER BY a.id DESC LIMIT 300")
     since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
-    failed = q("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE '%failed%' AND created_at >= ?",
-               (since,), one=True)["n"]
+    failed = q("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE ? AND created_at >= ?",
+               ("%failed%", since), one=True)["n"]
     return render_template("admin/audit.html", rows=rows, failed=failed)

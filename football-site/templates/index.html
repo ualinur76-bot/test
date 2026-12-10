@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block main %}
+{% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}<div class="wrap page-flash">{% for cat, m in msgs %}<div class="flash {{ cat }}" role="alert">{{ m }}</div>{% endfor %}</div>{% endif %}{% endwith %}
 <!-- 1. Первый экран -->
 <section class="hero" aria-label="Отбор в академию">
   <div class="hero-cols" aria-hidden="true"><div class="hc1"></div><div class="hc2"></div><div class="hc3"></div><div class="hc4"></div></div>
