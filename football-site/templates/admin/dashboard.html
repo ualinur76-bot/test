@@ -1,0 +1,39 @@
+{% extends "admin/base.html" %}
+{% block title %}Обзор{% endblock %}
+{% block body %}
+<header class="top"><div><h1>Обзор</h1><p class="muted">Что происходит на сайте</p></div>
+  <a class="b b-dark" href="{{ url_for('admin.export_csv') }}">Скачать заявки в Excel</a></header>
+
+<section class="kpis">
+  <a class="kpi accent" href="{{ url_for('admin.applications', status='new') }}"><span>Ждут звонка</span><b>{{ kpi.new }}</b><small>новые заявки</small></a>
+  <div class="kpi"><span>Сегодня</span><b>{{ kpi.today }}</b><small>заявок</small></div>
+  <div class="kpi"><span>За 7 дней</span><b>{{ kpi.week }}</b><small>заявок</small></div>
+  <div class="kpi"><span>Прошли отбор</span><b>{{ kpi.passed_pct }}%</b><small>из {{ kpi.total }} заявок</small></div>
+  <a class="kpi" href="{{ url_for('admin.users') }}"><span>Аккаунтов</span><b>{{ kpi.users }}</b><small>родителей</small></a>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <h2>Заявки за 14 дней</h2>
+    <div class="bars" role="img" aria-label="Заявки по дням">
+      {% for c in chart %}<div class="bar" title="{{ c.label }}: {{ c.value }}"><em>{{ c.value if c.value }}</em><i class="h{{ (c.h // 5) * 5 }}"></i><span>{{ c.label }}</span></div>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Воронка</h2>
+    {% for key in ['new','called','invited','passed','not_passed'] %}
+    {% set n = by_status.get(key, 0) %}{% set pct = ((n / total * 100) // 5 * 5)|int if total else 0 %}
+    <a class="funnel" href="{{ url_for('admin.applications', status=key) }}"><span>{{ STATUSES[key] }}</span><b>{{ n }}</b><i class="w{{ pct }}"></i></a>
+    {% endfor %}
+    <h2 class="mt">По возрасту</h2>
+    {% for key, label in AGE_GROUPS.items() %}{% set n = by_age.get(key, 0) %}{% set pct = ((n / total * 100) // 5 * 5)|int if total else 0 %}
+    <a class="funnel" href="{{ url_for('admin.applications', age=key) }}"><span>{{ label }}</span><b>{{ n }}</b><i class="w{{ pct }}"></i></a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Новые заявки: позвоните первым</h2><a href="{{ url_for('admin.applications', status='new') }}">Все новые</a></div>
+  {% include "admin/_rows.html" %}
+</section>
+{% endblock %}

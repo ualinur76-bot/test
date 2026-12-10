@@ -1,0 +1,19 @@
+{% extends "admin/base.html" %}{% set bare = true %}
+{% block title %}Защита входа{% endblock %}
+{% block body %}
+<div class="lock">
+  <h1>Включите защиту входа</h1>
+  <p class="muted">Даже если пароль украдут, без телефона в панель не войти</p>
+  <ol class="howto">
+    <li>Установите Google Authenticator или Microsoft Authenticator</li>
+    <li>Нажмите «+» → «Ввести ключ настройки»</li>
+    <li>Введите ключ ниже, тип: «по времени»</li>
+  </ol>
+  <div class="secret" data-copy="{{ secret|replace(' ','') }}">{{ secret }}<button type="button" class="b b-sm" data-copy-btn>Скопировать</button></div>
+  <p class="muted small">Или откройте на телефоне ссылку: <a class="uri" href="{{ uri }}">добавить в приложение</a></p>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input class="inp code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="Код из приложения">
+    <button class="b b-dark wide" type="submit">Подтвердить</button>
+  </form>
+</div>
+{% endblock %}

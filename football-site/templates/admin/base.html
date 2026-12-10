@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>{% block title %}Панель{% endblock %} | {{ cfg.SITE_NAME }}</title>
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ url_for('admin.asset', name='admin.css') }}">
+</head>
+<body class="adm">
+{% set ep = request.endpoint %}
+{% if not bare %}
+<aside class="side">
+  <a class="brand" href="{{ url_for('admin.dashboard') }}"><b>СТАРТ</b><small>панель управления</small></a>
+  <nav class="menu">
+    <a href="{{ url_for('admin.dashboard') }}" class="{{ 'on' if ep == 'admin.dashboard' }}"><svg viewBox="0 0 24 24"><path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/></svg><span>Обзор</span></a>
+    <a href="{{ url_for('admin.applications') }}" class="{{ 'on' if ep == 'admin.applications' }}"><svg viewBox="0 0 24 24"><path d="M4 4h16v4H4zm0 6h16v4H4zm0 6h10v4H4z"/></svg><span>Заявки</span>{% if new_count %}<i>{{ new_count }}</i>{% endif %}</a>
+    <a href="{{ url_for('admin.users') }}" class="{{ 'on' if ep == 'admin.users' }}"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8c0-4 4-6 8-6s8 2 8 6z"/></svg><span>Родители</span></a>
+    <a href="{{ url_for('admin.audit') }}" class="{{ 'on' if ep == 'admin.audit' }}"><svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg><span>Безопасность</span></a>
+  </nav>
+  <div class="side-foot">
+    <a href="/" target="_blank" rel="noopener">Открыть сайт</a>
+    <form method="post" action="{{ url_for('admin.exit_admin') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Выйти из панели</button></form>
+  </div>
+</aside>
+{% endif %}
+<main class="{{ 'bare' if bare else 'content' }}">
+  {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}{% endwith %}
+  {% block body %}{% endblock %}
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="{{ url_for('admin.asset', name='admin.js') }}" defer></script>
+</body>
+</html>

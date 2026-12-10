@@ -1,0 +1,17 @@
+{% set rows = rows if rows is defined else fresh %}
+{% if rows %}
+<div class="rows">
+  <div class="row head"><span>№ / дата</span><span>Ребёнок</span><span>Телефон</span><span>Статус</span><span>Заметка</span></div>
+  {% for r in rows %}
+  <div class="row" data-id="{{ r.id }}">
+    <span class="c-id"><b>#{{ r.id }}</b><small>{{ r.created[:16] }}</small></span>
+    <span class="c-child"><b>{{ r.child }}</b><small>{{ r.age }} · {{ r.exp }}{% if r.has_account %} · есть кабинет{% endif %}</small></span>
+    <span class="c-phone"><a href="tel:{{ r.phone }}">{{ r.phone }}</a>
+      <small>{% if r.channel_key == 'whatsapp' %}<a href="https://wa.me/{{ r.phone|replace('+','') }}" target="_blank" rel="noopener noreferrer">написать в WhatsApp</a>{% elif r.channel_key == 'telegram' %}просит Telegram{% else %}просит звонок{% endif %}</small></span>
+    <span class="c-status"><select class="inp sel st-{{ r.status }}" data-field="status" aria-label="Статус заявки {{ r.id }}">
+      {% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if k == r.status }}>{{ v }}</option>{% endfor %}</select></span>
+    <span class="c-note"><input class="inp" data-field="note" maxlength="500" value="{{ r.note }}" placeholder="Заметка тренера" aria-label="Заметка к заявке {{ r.id }}"></span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}<p class="muted empty">Здесь пусто. Новые заявки появятся сразу после отправки с сайта</p>{% endif %}

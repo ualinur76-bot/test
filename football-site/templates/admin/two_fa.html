@@ -1,0 +1,12 @@
+{% extends "admin/base.html" %}{% set bare = true %}
+{% block title %}Подтверждение{% endblock %}
+{% block body %}
+<div class="lock">
+  <h1>Код из приложения</h1>
+  <p class="muted">Откройте Google Authenticator и введите 6 цифр для {{ user.email }}</p>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input class="inp code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" autofocus required placeholder="000000">
+    <button class="b b-dark wide" type="submit">Войти в панель</button>
+  </form>
+</div>
+{% endblock %}

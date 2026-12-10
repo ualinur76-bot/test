@@ -1,0 +1,14 @@
+{% extends "admin/base.html" %}
+{% block title %}Заявки{% endblock %}
+{% block body %}
+<header class="top"><div><h1>Заявки</h1><p class="muted">Найдено: {{ rows|length }}</p></div>
+  <a class="b b-dark" href="{{ url_for('admin.export_csv') }}">Скачать в Excel</a></header>
+<form class="filters" method="get">
+  <input class="inp" type="search" name="q" value="{{ f_q }}" placeholder="Имя или телефон" aria-label="Поиск">
+  <select class="inp" name="status" aria-label="Статус"><option value="">Все статусы</option>{% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if k == f_status }}>{{ v }}</option>{% endfor %}</select>
+  <select class="inp" name="age" aria-label="Возраст"><option value="">Все возрасты</option>{% for k, v in AGE_GROUPS.items() %}<option value="{{ k }}" {{ 'selected' if k == f_age }}>{{ v }}</option>{% endfor %}</select>
+  <button class="b" type="submit">Показать</button>
+  {% if f_q or f_status or f_age %}<a class="reset" href="{{ url_for('admin.applications') }}">Сбросить</a>{% endif %}
+</form>
+<section class="card">{% include "admin/_rows.html" %}</section>
+{% endblock %}

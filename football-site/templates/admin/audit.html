@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% block title %}Безопасность{% endblock %}
+{% block body %}
+<header class="top"><div><h1>Безопасность</h1><p class="muted">Кто и что делал на сайте</p></div></header>
+<section class="kpis three">
+  <div class="kpi {{ 'warn' if failed > 10 }}"><span>Неудачных входов за сутки</span><b>{{ failed }}</b><small>{{ 'много: возможен подбор пароля' if failed > 10 else 'в норме' }}</small></div>
+  <div class="kpi"><span>Защита</span><b class="sm">Включена</b><small>HTTPS, CSP, 2FA, шифрование</small></div>
+  <div class="kpi"><span>Записей в журнале</span><b>{{ rows|length }}</b><small>последние 300</small></div>
+</section>
+<section class="card">
+  <div class="rows audit">
+    <div class="row head"><span>Время (UTC)</span><span>Действие</span><span>Кто</span><span>IP</span></div>
+    {% for r in rows %}
+    <div class="row {{ 'bad' if 'failed' in r.action }}"><span>{{ r.created_at }}</span><span><b>{{ r.action }}</b><small>{{ r.details }}</small></span><span>{{ r.email or '-' }}</span><span>{{ r.ip }}</span></div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,19 @@
+# /etc/systemd/system/start.service
+[Unit]
+Description=Football academy site
+After=network.target
+
+[Service]
+User=start
+WorkingDirectory=/srv/start
+EnvironmentFile=/srv/start/.env
+ExecStart=/srv/start/venv/bin/gunicorn -w 1 --threads 8 -b 127.0.0.1:8000 app:app
+Restart=always
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/start/instance
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

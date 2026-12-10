@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} | {{ cfg.SITE_NAME }}{% endblock %}
+{% block main %}
+<section class="err-page"><div><b>{{ code }}</b><p class="lead">{{ text }}</p><p><br><a class="btn btn-solid" href="/">На главную</a></p></div></section>
+{% endblock %}

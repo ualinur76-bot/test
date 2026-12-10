@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Кабинет | {{ cfg.SITE_NAME }}{% endblock %}
+{% block main %}
+<section class="page"><div class="wrap">
+  {% include "_flash.html" %}
+  <span class="tag">личный кабинет</span>
+  <h1>{{ user.name or user.email }}</h1>
+  {% if apps %}
+  <div class="app-list">
+    {% for a in apps %}
+    <div class="app-card">
+      <div><h3>{{ a.child }}, {{ a.age }}</h3><p class="meta">Заявка №{{ a.id }} от {{ a.created }}</p></div>
+      <span class="badge {{ a.status }}">{{ STATUSES[a.status] }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">
+    <h3>Заявок пока нет</h3>
+    <p>Запишите ребёнка на&nbsp;бесплатный отбор, решение тренера появится здесь</p>
+    <a class="btn btn-solid" href="/#quiz">Записаться на&nbsp;отбор</a>
+  </div>
+  {% endif %}
+  <div class="app-list">
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-plain" type="submit">Выйти из&nbsp;аккаунта</button></form>
+    {% if user.role != 'admin' %}
+    <form method="post" action="{{ url_for('account_delete') }}" data-confirm="Удалить аккаунт и все заявки без возможности восстановления?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-plain hint" type="submit">Удалить аккаунт и&nbsp;мои данные</button></form>
+    {% endif %}
+  </div>
+</div></section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Регистрация | {{ cfg.SITE_NAME }}{% endblock %}
+{% block main %}
+<section class="auth">
+  <div class="auth-side" aria-hidden="true"></div>
+  <div class="auth-main"><div class="auth-card">
+    <h1>Кабинет родителя</h1>
+    <p class="lead">Решение тренера и&nbsp;статус заявки в&nbsp;одном месте</p>
+    {% include "_flash.html" %}
+    {% with label="Продолжить с Google" %}{% include "_google.html" %}{% endwith %}
+    <form method="post" action="{{ url_for('register') }}" novalidate>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="field"><label for="name">Ваше имя</label><input class="input" id="name" name="name" autocomplete="name" maxlength="80" value="{{ form.name or '' }}" required></div>
+      <div class="field"><label for="email">Почта</label><input class="input" id="email" name="email" type="email" autocomplete="email" maxlength="254" value="{{ form.email or '' }}" required></div>
+      <div class="field"><label for="password">Пароль</label>
+        <div class="pw-wrap"><input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><button class="pw-toggle" type="button" data-pw-toggle="password">Показать</button></div>
+        <p class="hint">От 10 символов, буквы и&nbsp;цифры</p></div>
+      <div class="consent"><input type="checkbox" id="consent" name="consent" checked><label for="consent">Согласен на&nbsp;<a href="{{ url_for('consent') }}" target="_blank">обработку данных</a></label></div>
+      <button class="btn btn-solid btn-wide" type="submit">Создать кабинет</button>
+    </form>
+    <p class="alt">Уже есть аккаунт? <a href="{{ url_for('login') }}">Войти</a></p>
+  </div></div>
+</section>
+{% endblock %}

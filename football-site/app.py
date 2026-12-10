@@ -1,0 +1,426 @@
+"""Сайт отбора в футбольную академию. Запуск: python app.py (разработка) или gunicorn (боевой)."""
+import base64
+import hashlib
+import json
+import logging
+import os
+import secrets
+import time
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
+
+import requests
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
+                   request, session, url_for)
+from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import check_password_hash, generate_password_hash
+
+import db
+from db import now_iso, q, x
+from security import (check_csrf, clean_text, csrf_token, dec, enc, init_crypto,
+                      normalize_phone, password_problem, rate_limit, valid_email)
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+log = logging.getLogger("site")
+
+from constants import AGE_GROUPS, CHANNELS, EXPERIENCE, STATUSES
+
+
+def load_env_file():
+    path = os.path.join(BASE, ".env")
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+
+
+def create_app(test_config=None):
+    load_env_file()
+    app = Flask(__name__, static_folder="static", template_folder="templates")
+    prod = os.environ.get("APP_ENV", "development") == "production"
+
+    secret = os.environ.get("SECRET_KEY")
+    data_key = os.environ.get("DATA_KEY")
+    if prod and (not secret or not data_key or not os.environ.get("ADMIN_PATH")):
+        raise RuntimeError("В боевом режиме обязательны SECRET_KEY, DATA_KEY и ADMIN_PATH (см. .env.example)")
+    if not secret or not data_key:
+        # Для разработки создаём ключи один раз и храним в .env
+        secret = secret or secrets.token_urlsafe(48)
+        from cryptography.fernet import Fernet
+        data_key = data_key or Fernet.generate_key().decode()
+        admin_path = os.environ.get("ADMIN_PATH") or "/p-" + secrets.token_urlsafe(12)
+        with open(os.path.join(BASE, ".env"), "a", encoding="utf-8") as f:
+            f.write(f"SECRET_KEY={secret}\nDATA_KEY={data_key}\nADMIN_PATH={admin_path}\n")
+        os.environ.update(SECRET_KEY=secret, DATA_KEY=data_key, ADMIN_PATH=admin_path)
+
+    app.config.update(
+        SECRET_KEY=secret,
+        DATABASE=os.environ.get("DATABASE_PATH", os.path.join(BASE, "instance", "site.db")),
+        MAX_CONTENT_LENGTH=64 * 1024,           # большие запросы отбрасываем
+        SESSION_COOKIE_HTTPONLY=True,           # JS не видит cookie сессии
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=prod,             # cookie только по HTTPS
+        SESSION_COOKIE_NAME="__Host-s" if prod else "s",
+        PERMANENT_SESSION_LIFETIME=timedelta(days=7),
+        PREFERRED_URL_SCHEME="https" if prod else "http",
+        GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID", ""),
+        GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+        ADMIN_PATH="/" + os.environ["ADMIN_PATH"].strip("/"),
+        SITE_NAME=os.environ.get("SITE_NAME", "Академия Старт"),
+        SITE_CITY=os.environ.get("SITE_CITY", "Кызылорда"),
+        SITE_PHONE=os.environ.get("SITE_PHONE", "+7 (700) 000-00-00"),
+        SITE_WHATSAPP=os.environ.get("SITE_WHATSAPP", "77000000000"),
+        SITE_TELEGRAM=os.environ.get("SITE_TELEGRAM", "start_academy"),
+        PROD=prod,
+    )
+    if test_config:
+        app.config.update(test_config)
+    if os.environ.get("TRUST_PROXY") == "1":
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    init_crypto(os.environ["DATA_KEY"])
+    db.init_db(app)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    # ---------- Общие проверки для каждого запроса ----------
+
+    @app.before_request
+    def before():
+        check_csrf()
+        g.user = None
+        uid = session.get("uid")
+        if uid:
+            u = q("SELECT * FROM users WHERE id = ?", (uid,), one=True)
+            # Сессия обнуляется, если пользователя заблокировали или сменился пароль
+            if u and not u["is_blocked"] and session.get("ver") == _session_ver(u):
+                g.user = u
+            else:
+                session.clear()
+
+    @app.after_request
+    def headers(resp):
+        h = resp.headers
+        h["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+            "form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+        )
+        h["X-Content-Type-Options"] = "nosniff"
+        h["X-Frame-Options"] = "DENY"
+        h["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        h["Cross-Origin-Opener-Policy"] = "same-origin"
+        h["Cross-Origin-Resource-Policy"] = "same-origin"
+        if app.config["PROD"]:
+            h["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
+        if request.path.startswith("/static/"):
+            h["Cache-Control"] = "public, max-age=604800"
+        elif g.get("user") or request.path.startswith(("/account", "/login", "/register")):
+            h["Cache-Control"] = "no-store"
+        h.pop("Server", None)
+        return resp
+
+    @app.template_filter("tel")
+    def tel(v):
+        return "+" + "".join(ch for ch in v if ch.isdigit())
+
+    @app.context_processor
+    def ctx():
+        return dict(csrf_token=csrf_token, cfg=app.config, user=g.get("user"),
+                    AGE_GROUPS=AGE_GROUPS, STATUSES=STATUSES,
+                    google_on=bool(app.config["GOOGLE_CLIENT_ID"]))
+
+    # ---------- Публичные страницы ----------
+
+    @app.get("/")
+    def index():
+        return render_template("index.html")
+
+    @app.get("/policy")
+    def policy():
+        return render_template("policy.html")
+
+    @app.get("/consent")
+    def consent():
+        return render_template("consent.html")
+
+    @app.get("/robots.txt")
+    def robots():
+        # Адрес админки здесь НЕ упоминаем: robots.txt читают и хакеры
+        body = "User-agent: *\nDisallow: /account\nDisallow: /login\nDisallow: /register\n"
+        return app.response_class(body, mimetype="text/plain")
+
+    # ---------- Заявка на отбор ----------
+
+    @app.post("/api/apply")
+    @rate_limit("apply", 10, 600)
+    def api_apply():
+        data = request.get_json(silent=True) or {}
+        if data.get("website"):  # скрытое поле-ловушка для ботов
+            return jsonify(ok=True)
+        if not data.get("consent"):
+            return jsonify(ok=False, error="Отметьте согласие на обработку данных"), 400
+        phone = normalize_phone(data.get("phone", ""))
+        if not phone:
+            return jsonify(ok=False, error="Проверьте номер телефона"), 400
+        child = clean_text(data.get("child_name", ""), 60) or "Не указано"
+        age = data.get("age") if data.get("age") in AGE_GROUPS else "unknown"
+        exp = data.get("experience") if data.get("experience") in EXPERIENCE else ""
+        channel = data.get("channel") if data.get("channel") in CHANNELS else "call"
+        source = data.get("source") if data.get("source") in ("quiz", "hero", "final", "card") else "site"
+        ts = now_iso()
+        app_id = x(
+            "INSERT INTO applications (user_id, child_name_enc, phone_enc, age_group, experience,"
+            " channel, source, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (g.user["id"] if g.user else None, enc(child), enc(phone), age, exp, channel, source, ts, ts),
+        )
+        # Анонимные заявки привязываем к аккаунту, если человек потом зарегистрируется
+        mine = session.get("apps", [])[-5:]
+        session["apps"] = mine + [app_id]
+        return jsonify(ok=True, logged_in=bool(g.user))
+
+    # ---------- Регистрация и вход ----------
+
+    @app.route("/register", methods=["GET", "POST"])
+    @rate_limit("register", 10, 3600, post_only=True)
+    def register():
+        if g.user:
+            return redirect(url_for("account"))
+        form = {}
+        if request.method == "POST":
+            form = {"email": clean_text(request.form.get("email"), 254).lower(),
+                    "name": clean_text(request.form.get("name"), 80)}
+            pw = request.form.get("password", "")
+            err = None
+            if not valid_email(form["email"]):
+                err = "Проверьте адрес почты"
+            elif not form["name"]:
+                err = "Укажите имя"
+            elif not request.form.get("consent"):
+                err = "Отметьте согласие на обработку данных"
+            else:
+                err = password_problem(pw)
+            if not err and q("SELECT 1 FROM users WHERE email = ?", (form["email"],), one=True):
+                err = "Аккаунт с этой почтой уже есть. Войдите"
+            if err:
+                flash(err, "error")
+            else:
+                uid = x("INSERT INTO users (email, name, password_hash, created_at) VALUES (?,?,?,?)",
+                        (form["email"], form["name"], generate_password_hash(pw, "scrypt"), now_iso()))
+                audit(uid, "register", "email")
+                _login(q("SELECT * FROM users WHERE id = ?", (uid,), one=True))
+                return redirect(url_for("account"))
+        return render_template("register.html", form=form)
+
+    @app.route("/login", methods=["GET", "POST"])
+    @rate_limit("login", 10, 300, post_only=True)
+    def login():
+        if g.user:
+            return redirect(url_for("account"))
+        email = ""
+        if request.method == "POST":
+            email = clean_text(request.form.get("email"), 254).lower()
+            pw = request.form.get("password", "")
+            u = q("SELECT * FROM users WHERE email = ?", (email,), one=True)
+            now = datetime.now(timezone.utc)
+            if u and u["locked_until"] and u["locked_until"] > now.strftime("%Y-%m-%d %H:%M:%S"):
+                flash("Слишком много попыток. Попробуйте через 15 минут", "error")
+            elif u and u["password_hash"] and not u["is_blocked"] and check_password_hash(u["password_hash"], pw):
+                x("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (u["id"],))
+                audit(u["id"], "login", "password")
+                _login(u)
+                nxt = request.args.get("next", "")
+                # Переадресация только внутри сайта (защита от фишинговых ссылок)
+                if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:
+                    return redirect(nxt)
+                return redirect(url_for("account"))
+            else:
+                if not u:
+                    # Одинаковое время ответа, чтобы нельзя было угадать, есть ли такая почта
+                    check_password_hash(DUMMY_HASH, pw)
+                else:
+                    fails = u["failed_logins"] + 1
+                    lock = (now + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S") if fails >= 5 else None
+                    x("UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?",
+                      (0 if lock else fails, lock, u["id"]))
+                    audit(u["id"], "login_failed", "lock" if lock else str(fails))
+                time.sleep(0.3)
+                flash("Неверная почта или пароль", "error")
+        return render_template("login.html", email=email)
+
+    @app.post("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("index"))
+
+    # ---------- Вход через Google (OAuth 2.0 + OpenID Connect, PKCE) ----------
+
+    @app.get("/auth/google")
+    @rate_limit("google", 20, 300)
+    def google_start():
+        if not app.config["GOOGLE_CLIENT_ID"]:
+            abort(404)
+        verifier = secrets.token_urlsafe(64)
+        session["g_state"] = secrets.token_urlsafe(24)
+        session["g_nonce"] = secrets.token_urlsafe(24)
+        session["g_verifier"] = verifier
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        params = dict(
+            client_id=app.config["GOOGLE_CLIENT_ID"], response_type="code",
+            scope="openid email profile", redirect_uri=url_for("google_cb", _external=True),
+            state=session["g_state"], nonce=session["g_nonce"], code_challenge=challenge,
+            code_challenge_method="S256", prompt="select_account",
+        )
+        return redirect("https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params))
+
+    @app.get("/auth/google/callback")
+    @rate_limit("google", 20, 300)
+    def google_cb():
+        state = session.pop("g_state", None)
+        nonce = session.pop("g_nonce", None)
+        verifier = session.pop("g_verifier", None)
+        if not state or not secrets.compare_digest(state, request.args.get("state", "")):
+            abort(400)
+        code = request.args.get("code")
+        if not code:
+            flash("Вход через Google отменён", "error")
+            return redirect(url_for("login"))
+        try:
+            tok = requests.post("https://oauth2.googleapis.com/token", timeout=10, data=dict(
+                code=code, client_id=app.config["GOOGLE_CLIENT_ID"],
+                client_secret=app.config["GOOGLE_CLIENT_SECRET"],
+                redirect_uri=url_for("google_cb", _external=True),
+                grant_type="authorization_code", code_verifier=verifier,
+            )).json()
+            claims = verify_google_id_token(tok["id_token"], app.config["GOOGLE_CLIENT_ID"], nonce)
+        except Exception as e:  # noqa: BLE001
+            log.warning("google login failed: %s", type(e).__name__)
+            flash("Не получилось войти через Google. Попробуйте ещё раз", "error")
+            return redirect(url_for("login"))
+        sub, email = claims["sub"], claims["email"].lower()
+        u = q("SELECT * FROM users WHERE google_sub = ?", (sub,), one=True)
+        if not u:
+            u = q("SELECT * FROM users WHERE email = ?", (email,), one=True)
+            if u:
+                x("UPDATE users SET google_sub = ? WHERE id = ?", (sub, u["id"]))
+            else:
+                uid = x("INSERT INTO users (email, name, google_sub, created_at) VALUES (?,?,?,?)",
+                        (email, clean_text(claims.get("name", ""), 80), sub, now_iso()))
+                audit(uid, "register", "google")
+            u = q("SELECT * FROM users WHERE google_sub = ?", (sub,), one=True)
+        if u["is_blocked"]:
+            flash("Аккаунт заблокирован. Напишите нам", "error")
+            return redirect(url_for("login"))
+        audit(u["id"], "login", "google")
+        _login(u)
+        return redirect(url_for("account"))
+
+    # ---------- Личный кабинет ----------
+
+    @app.get("/account")
+    def account():
+        if not g.user:
+            return redirect(url_for("login", next="/account"))
+        rows = q("SELECT * FROM applications WHERE user_id = ? ORDER BY id DESC", (g.user["id"],))
+        apps = [dict(id=r["id"], child=dec(r["child_name_enc"]), age=AGE_GROUPS.get(r["age_group"], "-"),
+                     status=r["status"], created=r["created_at"][:10]) for r in rows]
+        return render_template("account.html", apps=apps)
+
+    @app.post("/account/delete")
+    def account_delete():
+        """Человек может сам удалить свой аккаунт и данные."""
+        if not g.user or g.user["role"] == "admin":
+            abort(403)
+        x("DELETE FROM applications WHERE user_id = ?", (g.user["id"],))
+        x("DELETE FROM users WHERE id = ?", (g.user["id"],))
+        audit(g.user["id"], "account_deleted", "")
+        session.clear()
+        flash("Аккаунт и заявки удалены", "ok")
+        return redirect(url_for("index"))
+
+    # ---------- Ошибки без технических подробностей ----------
+
+    for code, text in {400: "Запрос не прошёл проверку. Обновите страницу",
+                       403: "Нет доступа", 404: "Такой страницы нет",
+                       413: "Слишком большой запрос",
+                       429: "Слишком много попыток. Подождите несколько минут",
+                       500: "Что-то пошло не так. Мы уже разбираемся"}.items():
+        def handler(e, code=code, text=text):
+            if request.path.startswith("/api/"):
+                return jsonify(ok=False, error=text), code
+            return render_template("error.html", code=code, text=text), code
+        app.register_error_handler(code, handler)
+
+    from admin import admin_bp
+    app.register_blueprint(admin_bp, url_prefix=app.config["ADMIN_PATH"])
+    return app
+
+
+# ---------- Вспомогательное ----------
+
+DUMMY_HASH = generate_password_hash("dummy-password-for-timing", "scrypt")
+
+
+def _session_ver(u):
+    """Отпечаток пароля и роли: при их смене все старые сессии становятся недействительными."""
+    raw = f"{u['id']}:{u['password_hash'] or ''}:{u['role']}:{u['google_sub'] or ''}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def _login(u):
+    pending = session.get("apps", [])
+    session.clear()  # новая сессия после входа (защита от фиксации сессии)
+    session.permanent = True
+    session["uid"] = u["id"]
+    session["ver"] = _session_ver(u)
+    x("UPDATE users SET last_login_at = ? WHERE id = ?", (now_iso(), u["id"]))
+    for app_id in pending[-5:]:
+        x("UPDATE applications SET user_id = ? WHERE id = ? AND user_id IS NULL", (u["id"], int(app_id)))
+
+
+def audit(user_id, action, details=""):
+    x("INSERT INTO audit_log (user_id, action, details, ip, created_at) VALUES (?,?,?,?,?)",
+      (user_id, action, details[:300], request.remote_addr or "", now_iso()))
+
+
+_JWKS = {"keys": None, "at": 0}
+
+
+def _b64(s):
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def verify_google_id_token(id_token, client_id, nonce):
+    """Проверка подписи токена Google по их публичным ключам (RS256)."""
+    head_b64, body_b64, sig_b64 = id_token.split(".")
+    header = json.loads(_b64(head_b64))
+    if header.get("alg") != "RS256":
+        raise ValueError("alg")
+    if not _JWKS["keys"] or time.time() - _JWKS["at"] > 3600:
+        _JWKS["keys"] = requests.get("https://www.googleapis.com/oauth2/v3/certs", timeout=10).json()["keys"]
+        _JWKS["at"] = time.time()
+    jwk = next(k for k in _JWKS["keys"] if k["kid"] == header["kid"])
+    pub = rsa.RSAPublicNumbers(int.from_bytes(_b64(jwk["e"]), "big"),
+                               int.from_bytes(_b64(jwk["n"]), "big")).public_key()
+    pub.verify(_b64(sig_b64), f"{head_b64}.{body_b64}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    c = json.loads(_b64(body_b64))
+    if c["iss"] not in ("accounts.google.com", "https://accounts.google.com"):
+        raise ValueError("iss")
+    if c["aud"] != client_id or c["exp"] < time.time() or c.get("nonce") != nonce:
+        raise ValueError("claims")
+    if not c.get("email_verified"):
+        raise ValueError("email not verified")
+    return c
+
+
+app = create_app() if os.environ.get("APP_ENV") == "production" else None
+
+if __name__ == "__main__":
+    application = create_app()
+    print("Сайт:   http://127.0.0.1:5000")
+    print("Админка: http://127.0.0.1:5000" + application.config["ADMIN_PATH"])
+    application.run(debug=False, port=int(os.environ.get("PORT", 5000)))

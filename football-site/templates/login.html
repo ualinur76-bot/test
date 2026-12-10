@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Вход | {{ cfg.SITE_NAME }}{% endblock %}
+{% block main %}
+<section class="auth">
+  <div class="auth-side" aria-hidden="true"></div>
+  <div class="auth-main"><div class="auth-card">
+    <h1>Вход</h1>
+    <p class="lead">Здесь видно решение тренера по&nbsp;вашей заявке</p>
+    {% include "_flash.html" %}
+    {% with label="Войти через Google" %}{% include "_google.html" %}{% endwith %}
+    <form method="post" action="{{ url_for('login', next=request.args.get('next')) }}" novalidate>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="field"><label for="email">Почта</label><input class="input" id="email" name="email" type="email" autocomplete="email" maxlength="254" value="{{ email }}" required></div>
+      <div class="field"><label for="password">Пароль</label>
+        <div class="pw-wrap"><input class="input" id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required><button class="pw-toggle" type="button" data-pw-toggle="password">Показать</button></div></div>
+      <button class="btn btn-solid btn-wide" type="submit">Войти в&nbsp;кабинет</button>
+    </form>
+    <p class="alt">Нет аккаунта? <a href="{{ url_for('register') }}">Зарегистрироваться</a></p>
+  </div></div>
+</section>
+{% endblock %}
