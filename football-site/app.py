@@ -482,13 +482,17 @@ def _setup_error_app(err):
     return fallback
 
 
-# Vercel и gunicorn ищут переменную app в этом файле
-try:
-    app = create_app()
-except Exception as _e:  # noqa: BLE001
-    if not os.environ.get("VERCEL"):
-        raise
-    app = _setup_error_app(_e)
+def _make_app():
+    try:
+        return create_app()
+    except Exception as e:  # noqa: BLE001
+        if not os.environ.get("VERCEL"):
+            raise
+        return _setup_error_app(e)
+
+
+# Vercel ищет строку "app = ..." на верхнем уровне файла, поэтому она без отступа
+app = _make_app()
 
 if __name__ == "__main__":
     print("Сайт:   http://127.0.0.1:5000")
