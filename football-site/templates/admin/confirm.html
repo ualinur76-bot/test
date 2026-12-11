@@ -1,0 +1,13 @@
+{% extends "admin/base.html" %}{% set bare = true %}
+{% block title %}Подтверждение{% endblock %}
+{% block body %}
+<div class="lock">
+  <h1>Вход в панель</h1>
+  <p class="muted">Введите ещё раз пароль от аккаунта {{ user.email }}</p>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input class="inp" type="password" name="password" autocomplete="current-password" maxlength="128" autofocus required placeholder="Пароль" aria-label="Пароль">
+    <button class="b b-dark wide" type="submit">Войти в панель</button>
+  </form>
+  <p class="muted small mt-s">Пароль спрашивается раз в 8 часов и после 30 минут бездействия</p>
+</div>
+{% endblock %}

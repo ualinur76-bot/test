@@ -261,7 +261,13 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
 .hint{font-size:12px;color:var(--muted);margin-top:6px}
 .page{padding:clamp(40px,6vw,80px) 0;min-height:calc(100svh - 76px)}
 .app-list{display:grid;gap:12px;margin-top:28px}
-.app-card{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:var(--white);border:1px solid var(--line);padding:20px 22px}
+.app-card{display:grid;gap:16px;background:var(--white);border:1px solid var(--line);padding:22px 24px}
+.app-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.acc-h{font-size:clamp(18px,2vw,22px);font-weight:600;letter-spacing:.06em;margin-top:36px}
+.app-info{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.app-info dt{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.app-info dd{margin:4px 0 0;font-size:15px;font-weight:500}
+.app-next{font-size:14px;color:#444}
 .app-card h3{font-size:16px;text-transform:none;letter-spacing:0}
 .app-card .meta{font-size:13px;color:var(--muted);margin-top:4px}
 .badge{display:inline-block;padding:6px 10px;font-size:12px;font-weight:600;letter-spacing:.06em;background:var(--paper);border:1px solid var(--line);white-space:nowrap}
@@ -331,7 +337,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
   .hero h1{font-size:26px;letter-spacing:0}
   .fab{right:14px;bottom:14px}.fab-btn{width:54px;height:54px}
   .fab-tip{display:none}
-  .app-card{grid-template-columns:1fr}
+  .app-info{grid-template-columns:1fr 1fr}
   .faq summary{padding-right:36px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}

@@ -79,6 +79,7 @@ a.kpi:hover{border-color:var(--ink)}
 .lock{width:100%;max-width:420px;background:#fff;border:1px solid var(--line);padding:32px}
 .lock form{display:grid;gap:12px;margin-top:20px}
 .code{height:60px;font-size:28px;letter-spacing:.4em;text-align:center}
+.code::placeholder{font-size:15px;letter-spacing:0}
 .howto{padding-left:18px;color:#444;line-height:1.7;margin:20px 0}
 .secret{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--paper);padding:14px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:.06em;word-break:break-all}
 .uri{text-decoration:underline}

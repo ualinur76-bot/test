@@ -7,12 +7,27 @@
   <h1>{{ user.name or user.email }}</h1>
   {% if panel %}<p class="lead"><a class="btn btn-solid" href="{{ cfg.ADMIN_PATH }}/">Открыть панель управления</a></p>{% endif %}
   {% if apps %}
+  <h2 class="acc-h">Мои заявки</h2>
   <div class="app-list">
     {% for a in apps %}
-    <div class="app-card">
-      <div><h3>{{ a.child }}, {{ a.age }}</h3><p class="meta">Заявка №{{ a.id }} от {{ a.created }}</p></div>
-      <span class="badge {{ a.status }}">{{ STATUSES[a.status] }}</span>
-    </div>
+    <article class="app-card">
+      <div class="app-top">
+        <div><h3>{{ a.child }}</h3><p class="meta">Заявка №{{ a.id }} от {{ a.created }}</p></div>
+        <span class="badge {{ a.status }}">{{ STATUSES[a.status] }}</span>
+      </div>
+      <dl class="app-info">
+        <div><dt>Возраст</dt><dd>{{ a.age }}</dd></div>
+        <div><dt>Опыт</dt><dd>{{ a.exp }}</dd></div>
+        <div><dt>Телефон</dt><dd>{{ a.phone }}</dd></div>
+        <div><dt>Связь</dt><dd>{{ a.channel }}</dd></div>
+      </dl>
+      <p class="app-next">{% if a.status == 'new' %}Тренер позвонит в&nbsp;течение 15&nbsp;минут в&nbsp;рабочее время
+        {% elif a.status == 'called' %}Мы связались с&nbsp;вами. Ждём подтверждения дня отбора
+        {% elif a.status == 'invited' %}Вы записаны на&nbsp;отбор. Возьмите бутсы и&nbsp;воду
+        {% elif a.status == 'passed' %}Поздравляем! Ребёнок прошёл отбор в&nbsp;команду
+        {% elif a.status == 'not_passed' %}Ребёнок тренируется в&nbsp;развивающей группе. Повторный отбор через 3&nbsp;месяца
+        {% else %}Заявка отменена{% endif %}</p>
+    </article>
     {% endfor %}
   </div>
   {% else %}

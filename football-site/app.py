@@ -427,8 +427,10 @@ def create_app(test_config=None):
         if not g.user:
             return redirect(url_for("login", next="/account"))
         rows = q("SELECT * FROM applications WHERE user_id = ? ORDER BY id DESC", (g.user["id"],))
-        apps = [dict(id=r["id"], child=dec(r["child_name_enc"]), age=AGE_GROUPS.get(r["age_group"], "-"),
-                     status=r["status"], created=r["created_at"][:10]) for r in rows]
+        apps = [dict(id=r["id"], child=dec(r["child_name_enc"]), age=AGE_GROUPS.get(r["age_group"], "Не указан"),
+                     exp=EXPERIENCE.get(r["experience"], "Не указан"), phone=pretty_phone(dec(r["phone_enc"])),
+                     channel=CHANNELS.get(r["channel"], "Звонок"), status=r["status"],
+                     created=r["created_at"][:16], updated=r["updated_at"][:16]) for r in rows]
         return render_template("account.html", apps=apps)
 
     @app.post("/account/delete")
@@ -522,6 +524,13 @@ def track_visit(path):
           (now, day, vhash, path[:80], device, source))
     except Exception as e:  # noqa: BLE001  учёт никогда не ломает страницу
         log.warning("visit tracking failed: %s", type(e).__name__)
+
+
+def pretty_phone(p):
+    d = "".join(ch for ch in p if ch.isdigit())
+    if len(d) == 11:
+        return f"+{d[0]} {d[1:4]} {d[4:7]} {d[7:9]} {d[9:]}"
+    return p
 
 
 def _session_ver(u):
