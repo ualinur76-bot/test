@@ -22,8 +22,14 @@
     </nav>
     <a class="logo" href="/" aria-label="{{ cfg.SITE_NAME }}, на главную"><b>СТАРТ</b><small>футбольная академия</small></a>
     <nav class="nav nav-r" aria-label="Аккаунт">
-      <a href="tel:{{ cfg.SITE_PHONE|tel }}">{{ cfg.SITE_PHONE }}</a>
-      {% if user %}<a href="{{ url_for('account') }}">Кабинет</a>{% else %}<a href="{{ url_for('login') }}">Войти</a>{% endif %}
+      <a class="nav-phone" href="tel:{{ cfg.SITE_PHONE|tel }}">{{ cfg.SITE_PHONE }}</a>
+      {% if user %}
+      <a class="acc-link" href="{{ url_for('account') }}" title="Личный кабинет"><span class="acc-ico">{{ (user.name or user.email)[:1]|upper }}</span>{{ (user.name or user.email.split('@')[0])|truncate(14, True, '…') }}</a>
+      <form class="nav-form" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Выйти</button></form>
+      {% else %}
+      <a href="{{ url_for('login') }}">Войти</a>
+      <a class="nav-btn" href="{{ url_for('register') }}">Регистрация</a>
+      {% endif %}
     </nav>
     <button class="burger" type="button" aria-label="Меню" aria-expanded="false" aria-controls="mmenu"><span></span></button>
   </div>
@@ -31,7 +37,14 @@
     <a href="/#groups" data-scroll="groups">Группы и цены</a>
     <a href="/#coaches" data-scroll="coaches">Тренеры</a>
     <a href="/#faq" data-scroll="faq">Вопросы</a>
-    {% if user %}<a href="{{ url_for('account') }}">Личный кабинет</a>{% else %}<a href="{{ url_for('login') }}">Войти</a>{% endif %}
+    {% if user %}
+    <a href="{{ url_for('account') }}">Кабинет: {{ user.name or user.email }}</a>
+    {% if panel %}<a href="{{ cfg.ADMIN_PATH }}/">Панель управления</a>{% endif %}
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Выйти из аккаунта</button></form>
+    {% else %}
+    <a href="{{ url_for('login') }}">Войти</a>
+    <a href="{{ url_for('register') }}">Регистрация</a>
+    {% endif %}
     <a href="tel:{{ cfg.SITE_PHONE|tel }}">{{ cfg.SITE_PHONE }}</a>
   </div>
 </header>

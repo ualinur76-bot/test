@@ -143,3 +143,11 @@ section.card+section.card{margin-top:12px}
   .checks{grid-template-columns:1fr}
   .member-actions .b,.perm-form .b{width:100%}
 }
+
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-8px 0 22px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.tb-user{display:flex;align-items:center;gap:10px}
+.tb-user b{display:block;font-size:14px}.tb-user small{display:block;color:var(--muted);font-size:12px}
+.acc-ico{display:inline-grid;place-items:center;width:34px;height:34px;background:var(--accent);color:#202020;font-weight:700}
+.tb-actions{display:flex;gap:8px;align-items:center}.tb-actions form{margin:0}
+.tb-actions .b{height:38px}
+@media (max-width:860px){.topbar{margin-top:0}.tb-user small{display:none}}
