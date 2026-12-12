@@ -355,8 +355,9 @@ def create_app(test_config=None):
             return redirect(url_for("login"))
         if request.method == "POST":
             if request.form.get("resend"):
-                if row["created_at"] > _ago(60):
-                    flash("Новый код можно запросить через минуту", "error")
+                wait = _wait_left(row["created_at"])
+                if wait:
+                    flash(f"Новый код можно запросить через {wait} сек", "error")
                 else:
                     return _start_code(row["email"], row["purpose"], row["payload"], session.get("code_next"))
             else:
@@ -372,7 +373,8 @@ def create_app(test_config=None):
                 time.sleep(0.3)
                 left = 4 - row["attempts"]
                 flash(f"Неверный код. Осталось попыток: {left}" if left > 0 else "Неверный код. Запросите новый", "error")
-        return render_template("verify.html", email=_mask_email(row["email"]), purpose=row["purpose"])
+        return render_template("verify.html", email=_mask_email(row["email"]), purpose=row["purpose"],
+                               wait=_wait_left(row["created_at"]))
 
     def _start_code(email, purpose, payload, nxt):
         # не больше 5 писем на один адрес за час: защита от рассылки спама нашими руками
@@ -665,6 +667,16 @@ def track_visit(path):
 
 def _ago(seconds):
     return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+RESEND_WAIT = 30  # секунд до повторной отправки кода
+
+
+def _wait_left(created_at):
+    """Сколько секунд ещё ждать до повторной отправки кода (0, если уже можно)."""
+    sent = datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    left = RESEND_WAIT - (datetime.now(timezone.utc) - sent).total_seconds()
+    return max(0, int(left + 0.999))
 
 
 def _code_hash(cid, code):

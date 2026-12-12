@@ -108,6 +108,11 @@ def _confirm_mode(u):
     return "password" if u["password_hash"] else "totp"
 
 
+def _wait_left(created_at, limit=30):
+    sent = datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    return max(0, int(limit - (datetime.now(timezone.utc) - sent).total_seconds() + 0.999))
+
+
 def _mail_hash(cid, code):
     return hashlib.sha256(f"{current_app.config['SECRET_KEY']}:adm:{cid}:{code}".encode()).hexdigest()
 
@@ -129,8 +134,9 @@ def confirm_mail():
         row = None
     if request.method == "POST":
         if request.form.get("send"):
-            if row and row["created_at"] > _ts(-60):
-                flash("Новый код можно запросить через минуту", "error")
+            wait = _wait_left(row["created_at"]) if row else 0
+            if wait:
+                flash(f"Новый код можно запросить через {wait} сек", "error")
             elif q("SELECT COUNT(*) AS n FROM email_codes WHERE email = ? AND created_at > ?", (email, _ts(-3600)), one=True)["n"] >= 5:
                 flash("Слишком много писем за час. Попробуйте позже", "error")
             else:
@@ -166,7 +172,8 @@ def confirm_mail():
             flash("Неверный код", "error")
         return redirect(url_for("admin.confirm_mail"))
     name, _, dom = email.partition("@")
-    return render_template("admin/confirm_mail.html", sent=bool(row), masked=name[:2] + "***@" + dom)
+    return render_template("admin/confirm_mail.html", sent=bool(row), masked=name[:2] + "***@" + dom,
+                           wait=_wait_left(row["created_at"]) if row else 0)
 
 
 @admin_bp.route("/confirm", methods=["GET", "POST"])
