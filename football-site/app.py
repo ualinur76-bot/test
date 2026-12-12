@@ -164,7 +164,8 @@ def create_app(test_config=None):
     def ctx():
         u = g.get("user")
         panel = bool(u and (u["role"] == "admin" or (u["perms"] or "")))
-        return dict(csrf_token=csrf_token, cfg=app.config, user=u, panel=panel,
+        nxt = safe_next(request.args.get("next")) if request else None
+        return dict(csrf_token=csrf_token, cfg=app.config, user=u, panel=panel, nxt=nxt,
                     AGE_GROUPS=AGE_GROUPS, STATUSES=STATUSES,
                     google_on=bool(app.config["GOOGLE_CLIENT_ID"]))
 
@@ -196,6 +197,8 @@ def create_app(test_config=None):
         data = request.get_json(silent=True) or {}
         if data.get("website"):  # скрытое поле-ловушка для ботов
             return jsonify(ok=True)
+        if not g.user:  # записаться можно только с аккаунтом
+            return jsonify(ok=False, need_login=True, error="Чтобы записаться, войдите или создайте аккаунт"), 401
         if not data.get("consent"):
             return jsonify(ok=False, error="Отметьте согласие на обработку данных"), 400
         phone = normalize_phone(data.get("phone", ""))
@@ -306,7 +309,7 @@ def create_app(test_config=None):
                         (form["email"], form["name"], generate_password_hash(pw, "scrypt"), now_iso()))
                 audit(uid, "register", "email")
                 _login(q("SELECT * FROM users WHERE id = ?", (uid,), one=True))
-                return redirect(url_for("account"))
+                return redirect(safe_next(request.args.get("next")) or url_for("account"))
         return render_template("register.html", form=form)
 
     @app.route("/login", methods=["GET", "POST"])
@@ -326,11 +329,7 @@ def create_app(test_config=None):
                 x("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (u["id"],))
                 audit(u["id"], "login", "password")
                 _login(u)
-                nxt = request.args.get("next", "")
-                # Переадресация только внутри сайта (защита от фишинговых ссылок)
-                if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:
-                    return redirect(nxt)
-                return redirect(url_for("account"))
+                return redirect(safe_next(request.args.get("next")) or url_for("account"))
             else:
                 if not u:
                     # Одинаковое время ответа, чтобы нельзя было угадать, есть ли такая почта
@@ -363,6 +362,7 @@ def create_app(test_config=None):
         session["g_verifier"] = verifier
         # со страницы «Вход» новый аккаунт не создаём, только со страницы «Регистрация»
         session["g_mode"] = "register" if request.args.get("mode") == "register" else "login"
+        session["g_next"] = safe_next(request.args.get("next")) or ""
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         params = dict(
             client_id=app.config["GOOGLE_CLIENT_ID"], response_type="code",
@@ -379,6 +379,8 @@ def create_app(test_config=None):
         nonce = session.pop("g_nonce", None)
         verifier = session.pop("g_verifier", None)
         mode = session.pop("g_mode", "login")
+        g_next = session.pop("g_next", "")
+        back = {"next": g_next} if g_next else {}
         if not state or not secrets.compare_digest(state, request.args.get("state", "")):
             abort(400)
         code = request.args.get("code")
@@ -398,6 +400,9 @@ def create_app(test_config=None):
             flash("Не получилось войти через Google. Попробуйте ещё раз", "error")
             return redirect(url_for("login"))
         sub, email = claims["sub"], claims["email"].lower()
+        if mode == "register" and q("SELECT 1 AS one FROM users WHERE google_sub = ? OR email = ?", (sub, email), one=True):
+            flash(f"Аккаунт с почтой {email} уже есть. Войдите через Google", "error")
+            return redirect(url_for("login", **back))
         u = q("SELECT * FROM users WHERE google_sub = ?", (sub,), one=True)
         if not u:
             u = q("SELECT * FROM users WHERE email = ?", (email,), one=True)
@@ -409,7 +414,7 @@ def create_app(test_config=None):
                     flash("Вход по паролю для этой почты отключён, входите через Google", "ok")
             elif mode != "register":
                 flash(f"Аккаунта с почтой {email} нет. Зарегистрируйтесь: это займёт 10 секунд", "error")
-                return redirect(url_for("register"))
+                return redirect(url_for("register", **back))
             else:
                 uid = x("INSERT INTO users (email, name, google_sub, created_at) VALUES (?,?,?,?)",
                         (email, clean_text(claims.get("name", ""), 80), sub, now_iso()))
@@ -425,7 +430,7 @@ def create_app(test_config=None):
             u = q("SELECT * FROM users WHERE id = ?", (u["id"],), one=True)
         audit(u["id"], "login", "google")
         _login(u)
-        return redirect(url_for("account"))
+        return redirect(g_next or url_for("account"))
 
     # ---------- Личный кабинет ----------
 
@@ -543,6 +548,14 @@ def track_visit(path):
           (now, day, vhash, path[:80], device, source))
     except Exception as e:  # noqa: BLE001  учёт никогда не ломает страницу
         log.warning("visit tracking failed: %s", type(e).__name__)
+
+
+def safe_next(nxt):
+    """Возврат только на страницы этого сайта (защита от фишинговых ссылок)."""
+    nxt = (nxt or "")[:200]
+    if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:
+        return nxt
+    return None
 
 
 def pretty_phone(p):
