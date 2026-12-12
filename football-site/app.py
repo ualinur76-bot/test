@@ -361,6 +361,8 @@ def create_app(test_config=None):
         session["g_state"] = secrets.token_urlsafe(24)
         session["g_nonce"] = secrets.token_urlsafe(24)
         session["g_verifier"] = verifier
+        # со страницы «Вход» новый аккаунт не создаём, только со страницы «Регистрация»
+        session["g_mode"] = "register" if request.args.get("mode") == "register" else "login"
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         params = dict(
             client_id=app.config["GOOGLE_CLIENT_ID"], response_type="code",
@@ -376,6 +378,7 @@ def create_app(test_config=None):
         state = session.pop("g_state", None)
         nonce = session.pop("g_nonce", None)
         verifier = session.pop("g_verifier", None)
+        mode = session.pop("g_mode", "login")
         if not state or not secrets.compare_digest(state, request.args.get("state", "")):
             abort(400)
         code = request.args.get("code")
@@ -404,6 +407,9 @@ def create_app(test_config=None):
                 x("UPDATE users SET google_sub = ?, password_hash = NULL WHERE id = ?", (sub, u["id"]))
                 if u["password_hash"]:
                     flash("Вход по паролю для этой почты отключён, входите через Google", "ok")
+            elif mode != "register":
+                flash(f"Аккаунта с почтой {email} нет. Зарегистрируйтесь: это займёт 10 секунд", "error")
+                return redirect(url_for("register"))
             else:
                 uid = x("INSERT INTO users (email, name, google_sub, created_at) VALUES (?,?,?,?)",
                         (email, clean_text(claims.get("name", ""), 80), sub, now_iso()))
@@ -433,6 +439,20 @@ def create_app(test_config=None):
                      channel=CHANNELS.get(r["channel"], "Звонок"), status=r["status"],
                      created=r["created_at"][:16], updated=r["updated_at"][:16]) for r in rows]
         return render_template("account.html", apps=apps)
+
+    @app.post("/account/apps/<int:app_id>/delete")
+    @rate_limit("app_delete", 20, 600)
+    def delete_my_application(app_id):
+        """Родитель удаляет свою заявку. Чужую удалить нельзя: проверяем владельца."""
+        if not g.user:
+            abort(403)
+        r = q("SELECT id FROM applications WHERE id = ? AND user_id = ?", (app_id, g.user["id"]), one=True)
+        if not r:
+            abort(404)
+        x("DELETE FROM applications WHERE id = ? AND user_id = ?", (app_id, g.user["id"]))
+        audit(g.user["id"], "app_deleted_by_parent", f"#{app_id}")
+        flash(f"Заявка №{app_id} удалена", "ok")
+        return redirect(url_for("account"))
 
     # ---------- Ошибки без технических подробностей ----------
 

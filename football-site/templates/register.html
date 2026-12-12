@@ -7,7 +7,7 @@
     <h1>Кабинет родителя</h1>
     <p class="lead">Решение тренера и&nbsp;статус заявки в&nbsp;одном месте</p>
     {% include "_flash.html" %}
-    {% with label="Продолжить с Google" %}{% include "_google.html" %}{% endwith %}
+    {% with gmode="register", label="Продолжить с Google" %}{% include "_google.html" %}{% endwith %}
     <form method="post" action="{{ url_for('register') }}" novalidate>
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <div class="field"><label for="name">Ваше имя</label><input class="input" id="name" name="name" autocomplete="name" maxlength="80" value="{{ form.name or '' }}" required></div>

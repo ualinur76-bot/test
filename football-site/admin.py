@@ -39,7 +39,7 @@ ACTIONS = {
     "staff_invited": "Приглашение в команду", "staff_joined": "Помощник принял приглашение",
     "staff_perms": "Изменены права", "staff_removed": "Убран из команды", "invite_cancelled": "Приглашение отменено",
     "admin_granted": "Выданы права владельца", "account_deleted": "Аккаунт удалён",
-    "security_check": "Проверка безопасности",
+    "security_check": "Проверка безопасности", "app_deleted_by_parent": "Родитель удалил заявку",
 }
 
 

@@ -27,6 +27,8 @@
         {% elif a.status == 'passed' %}Поздравляем! Ребёнок прошёл отбор в&nbsp;команду
         {% elif a.status == 'not_passed' %}Ребёнок тренируется в&nbsp;развивающей группе. Повторный отбор через 3&nbsp;месяца
         {% else %}Заявка отменена{% endif %}</p>
+      <form class="app-del" method="post" action="{{ url_for('delete_my_application', app_id=a.id) }}" data-confirm="Удалить заявку №{{ a.id }}? Тренер её больше не увидит">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Удалить заявку</button></form>
     </article>
     {% endfor %}
   </div>
