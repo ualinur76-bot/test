@@ -53,4 +53,16 @@
   if (copy) copy.addEventListener("click", function () {
     navigator.clipboard.writeText(copy.parentNode.dataset.copy).then(function () { say("Ключ скопирован"); });
   });
+
+  /* Обратный отсчёт до повторной отправки кода */
+  Array.prototype.slice.call(document.querySelectorAll("[data-wait]")).forEach(function (b) {
+    var left = Number(b.dataset.wait) || 0;
+    if (!left) return;
+    var lower = b.dataset.label.charAt(0) === b.dataset.label.charAt(0).toLowerCase();
+    var t = setInterval(function () {
+      left -= 1;
+      if (left <= 0) { clearInterval(t); b.disabled = false; b.textContent = b.dataset.label; return; }
+      b.textContent = (lower ? "отправить ещё раз можно через " : "Отправить ещё раз через ") + left + "\u00a0сек";
+    }, 1000);
+  });
 })();

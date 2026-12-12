@@ -163,3 +163,4 @@ section.card+section.card{margin-top:12px}
 .sc-bad .sc-mark{background:#fde4e2;color:#b3261e}
 .sc-explain{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;margin:10px 0 0;padding:10px 12px;background:var(--paper);font-size:13px}
 .sc-explain dt{font-weight:600;color:var(--muted)}.sc-explain dd{margin:0}
+.b:disabled{opacity:.55;cursor:default}
