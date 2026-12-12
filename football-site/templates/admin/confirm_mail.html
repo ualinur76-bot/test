@@ -10,7 +10,7 @@
     <button class="b b-dark wide" type="submit">Войти в панель</button>
   </form>
   <form method="post" class="mt-s"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="send" value="1">
-    <button class="b wide" type="submit">Отправить код ещё раз</button>
+    <button class="b wide" type="submit" data-wait="{{ wait }}" data-label="Отправить код ещё раз"{% if wait %} disabled{% endif %}>{% if wait %}Отправить ещё раз через {{ wait }} сек{% else %}Отправить код ещё раз{% endif %}</button>
   </form>
   {% else %}
   <p class="muted">Пришлём код из 6 цифр на {{ masked }}</p>
