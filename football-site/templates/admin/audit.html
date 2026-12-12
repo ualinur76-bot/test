@@ -1,8 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}Безопасность{% endblock %}
 {% block body %}
-<header class="top"><div><h1>Безопасность</h1><p class="muted">Кто и что делал на сайте</p></div>
-  <a class="b b-dark" href="{{ url_for('admin.security_check') }}">Проверить защиту сайта</a></header>
+<header class="top"><div><h1>Безопасность</h1><p class="muted">Кто и что делал на сайте</p></div></header>
 <section class="kpis three">
   <div class="kpi {{ 'warn' if failed > 10 }}"><span>Неудачных входов за сутки</span><b>{{ failed }}</b><small>{{ 'много: возможен подбор пароля' if failed > 10 else 'в норме' }}</small></div>
   <div class="kpi"><span>Защита</span><b class="sm">Включена</b><small>HTTPS, CSP, 2FA, шифрование</small></div>

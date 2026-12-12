@@ -151,14 +151,3 @@ section.card+section.card{margin-top:12px}
 .tb-actions{display:flex;gap:8px;align-items:center}.tb-actions form{margin:0}
 .tb-actions .b{height:38px}
 @media (max-width:860px){.topbar{margin-top:0}.tb-user small{display:none}}
-
-.sc-group{margin-top:12px}
-.sc-item{display:grid;grid-template-columns:30px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
-.sc-item:first-of-type{border-top:0}
-.sc-item b{display:block;font-size:14px}.sc-item small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
-.sc-mark{display:grid;place-items:center;width:26px;height:26px;font-weight:700;font-size:13px}
-.sc-ok .sc-mark{background:#e8f6dc;color:#3d7a12}
-.sc-warn .sc-mark{background:#fff4d6;color:#8a5b00}
-.sc-bad .sc-mark{background:#fde4e2;color:#b3261e}
-.sc-explain{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;margin:10px 0 0;padding:10px 12px;background:var(--paper);font-size:13px}
-.sc-explain dt{font-weight:600;color:var(--muted)}.sc-explain dd{margin:0}

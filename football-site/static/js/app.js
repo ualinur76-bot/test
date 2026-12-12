@@ -30,15 +30,6 @@
     menu.classList.toggle("open", !open);
   });
 
-  /* Меню аккаунта в шапке */
-  var accBtn = $("button.acc-btn"), accDrop = $("#acc-drop");
-  if (accBtn && accDrop) {
-    var setAcc = function (open) { accBtn.setAttribute("aria-expanded", String(open)); accDrop.hidden = !open; };
-    accBtn.addEventListener("click", function (e) { e.stopPropagation(); setAcc(accDrop.hidden); });
-    document.addEventListener("click", function (e) { if (!accDrop.contains(e.target)) setAcc(false); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setAcc(false); });
-  }
-
   /* Кнопка быстрой связи */
   var fab = $("#fab");
   if (fab) {

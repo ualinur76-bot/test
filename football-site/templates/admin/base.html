@@ -20,7 +20,7 @@
     {% if 'view_stats' in can %}<a href="{{ url_for('admin.stats') }}" class="{{ 'on' if ep == 'admin.stats' }}"><svg viewBox="0 0 24 24"><path d="M3 20h18v2H3zM5 10h3v8H5zm5-6h3v14h-3zm5 9h3v5h-3z"/></svg><span>Посещения</span></a>{% endif %}
     {% if 'view_parents' in can %}<a href="{{ url_for('admin.users') }}" class="{{ 'on' if ep == 'admin.users' }}"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8c0-4 4-6 8-6s8 2 8 6z"/></svg><span>Родители</span></a>{% endif %}
     {% if 'owner' in can %}<a href="{{ url_for('admin.team') }}" class="{{ 'on' if ep == 'admin.team' }}"><svg viewBox="0 0 24 24"><path d="M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM1 20c0-3.5 3.2-5.5 7-5.5s7 2 7 5.5zm15.5 0c0-2-.8-3.7-2.2-4.9.6-.1 1.1-.1 1.7-.1 3.3 0 6 1.7 6 5z"/></svg><span>Команда</span></a>{% endif %}
-    {% if 'view_security' in can %}<a href="{{ url_for('admin.audit') }}" class="{{ 'on' if ep in ('admin.audit', 'admin.security_check') }}"><svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg><span>Безопасность</span></a>{% endif %}
+    {% if 'view_security' in can %}<a href="{{ url_for('admin.audit') }}" class="{{ 'on' if ep == 'admin.audit' }}"><svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg><span>Безопасность</span></a>{% endif %}
   </nav>
 </aside>
 {% endif %}

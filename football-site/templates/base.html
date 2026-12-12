@@ -14,29 +14,23 @@
 </head>
 <body>
 <header class="hdr">
-  <div class="hdr-in">
-    <a class="logo" href="/" aria-label="{{ cfg.SITE_NAME }}, на главную"><b>СТАРТ</b><small>футбольная академия</small></a>
-    <nav class="nav nav-main" aria-label="Основное меню">
-      <a href="/#groups" data-scroll="groups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15"/><path d="M3.5 9.5h17M8.5 4.5v15"/></svg>Группы и цены</a>
-      <a href="/#coaches" data-scroll="coaches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>Тренеры</a>
-      <a href="/#faq" data-scroll="faq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6"/><circle cx="12" cy="16.8" r=".6" fill="currentColor"/></svg>Вопросы</a>
+  <div class="wrap hdr-in">
+    <nav class="nav" aria-label="Основное меню">
+      <a href="/#groups" data-scroll="groups">Группы и цены</a>
+      <a href="/#coaches" data-scroll="coaches">Тренеры</a>
+      <a href="/#faq" data-scroll="faq">Вопросы</a>
     </nav>
-    <div class="hdr-acc">
+    <a class="logo" href="/" aria-label="{{ cfg.SITE_NAME }}, на главную"><b>СТАРТ</b><small>футбольная академия</small></a>
+    <nav class="nav nav-r" aria-label="Аккаунт">
+      <a class="nav-phone" href="tel:{{ cfg.SITE_PHONE|tel }}">{{ cfg.SITE_PHONE }}</a>
       {% if user %}
-      <button class="acc-btn" type="button" aria-expanded="false" aria-controls="acc-drop" aria-label="Меню аккаунта">
-        <span class="acc-ico">{{ (user.name or user.email)[:1]|upper }}</span><span class="acc-name">{{ (user.name or user.email.split('@')[0])|truncate(16, True, '…') }}</span>
-        <svg class="caret" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg>
-      </button>
-      <div class="acc-drop" id="acc-drop" hidden>
-        <span class="acc-mail">{{ user.email }}</span>
-        <a href="{{ url_for('account') }}">Личный кабинет</a>
-        {% if panel %}<a href="{{ cfg.ADMIN_PATH }}/">Панель управления</a>{% endif %}
-        <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Выйти</button></form>
-      </div>
+      <a class="acc-link" href="{{ url_for('account') }}" title="Личный кабинет"><span class="acc-ico">{{ (user.name or user.email)[:1]|upper }}</span>{{ (user.name or user.email.split('@')[0])|truncate(14, True, '…') }}</a>
+      <form class="nav-form" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Выйти</button></form>
       {% else %}
-      <a class="acc-btn" href="{{ url_for('login') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.4c1.3-2.3 3.4-3.4 5.8-3.4s4.5 1.1 5.8 3.4"/></svg><span class="acc-name">Личный кабинет</span></a>
+      <a href="{{ url_for('login') }}">Войти</a>
+      <a class="nav-btn" href="{{ url_for('register') }}">Регистрация</a>
       {% endif %}
-    </div>
+    </nav>
     <button class="burger" type="button" aria-label="Меню" aria-expanded="false" aria-controls="mmenu"><span></span></button>
   </div>
   <div class="mmenu" id="mmenu">
@@ -48,9 +42,10 @@
     {% if panel %}<a href="{{ cfg.ADMIN_PATH }}/">Панель управления</a>{% endif %}
     <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Выйти из аккаунта</button></form>
     {% else %}
-    <a href="{{ url_for('login') }}">Личный кабинет: войти</a>
+    <a href="{{ url_for('login') }}">Войти</a>
     <a href="{{ url_for('register') }}">Регистрация</a>
     {% endif %}
+    <a href="tel:{{ cfg.SITE_PHONE|tel }}">{{ cfg.SITE_PHONE }}</a>
   </div>
 </header>
 

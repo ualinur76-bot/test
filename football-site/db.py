@@ -88,7 +88,6 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_rate ON rate_hits(k, ts)",
     "CREATE INDEX IF NOT EXISTS idx_visits_ts ON visits(ts)",
     "CREATE INDEX IF NOT EXISTS idx_visits_day ON visits(day)",
-    "CREATE INDEX IF NOT EXISTS idx_visits_vhash ON visits(vhash, ts)",
 ]
 
 

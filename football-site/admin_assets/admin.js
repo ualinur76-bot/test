@@ -46,9 +46,6 @@
     fetch(base + "/stats/online", { credentials: "same-origin" }).then(function (r) { return r.json(); })
       .then(function (d) { online.forEach(function (el) { el.textContent = d.online; }); }).catch(function () {});
   }, 30000);
-  document.querySelectorAll("[data-busy]").forEach(function (b) {
-    b.closest("form").addEventListener("submit", function () { b.textContent = b.dataset.busy; b.disabled = true; });
-  });
   var copy = document.querySelector("[data-copy-btn]");
   if (copy) copy.addEventListener("click", function () {
     navigator.clipboard.writeText(copy.parentNode.dataset.copy).then(function () { say("Ключ скопирован"); });
