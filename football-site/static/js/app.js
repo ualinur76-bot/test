@@ -81,16 +81,29 @@
       body: JSON.stringify(payload)
     }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
   }
+  var loggedIn = (document.querySelector('meta[name="logged-in"]') || {}).content === "1";
+  var PENDING = "pendingApplication";
+  function savePending(payload) {
+    try { sessionStorage.setItem(PENDING, JSON.stringify(payload)); } catch (e) {}
+  }
+  function askLogin(form, payload) {
+    savePending(payload);
+    var box = $("[data-need-acc]", form);
+    if (box) { box.hidden = false; box.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  }
   function submitForm(form, payload, btn) {
     var msg = $(".form-msg", form);
     msg.textContent = "";
     if (!phoneOk(payload.phone || "")) { msg.textContent = "Введите номер полностью"; return; }
     if (!payload.consent) { msg.textContent = "Отметьте согласие на обработку данных"; return; }
+    if (!loggedIn) { askLogin(form, payload); return; }
     btn.disabled = true;
     send(payload).then(function (res) {
       btn.disabled = false;
+      if (res.need_login) { askLogin(form, payload); return; }
       if (res.ok) {
-        $$(".q-step, .field, .consent, .tabs, .q-progress, button[type=submit], .form-msg", form).forEach(function (el) { el.hidden = true; el.classList.remove("on"); });
+        try { sessionStorage.removeItem(PENDING); } catch (e) {}
+        $$(".q-step, .field, .consent, .tabs, .q-progress, button[type=submit], .form-msg, [data-need-acc]", form).forEach(function (el) { el.hidden = true; el.classList.remove("on"); });
         $("[data-done]", form).classList.add("on");
       } else {
         msg.textContent = res.error || "Не получилось отправить. Позвоните нам";
@@ -132,6 +145,31 @@
     var f = new FormData(fin);
     submitForm(fin, { phone: f.get("phone"), consent: !!f.get("consent"), website: f.get("website"), source: "final" }, $("button[type=submit]", fin));
   });
+
+  /* Вернулись после входа: восстанавливаем ответы анкеты, человеку остаётся нажать «Отправить» */
+  (function restorePending() {
+    if (!loggedIn || !/[?&]apply=1/.test(location.search)) return;
+    var p = null;
+    try { p = JSON.parse(sessionStorage.getItem(PENDING) || "null"); } catch (e) {}
+    if (!p) return;
+    var form = p.source === "final" ? fin : quiz;
+    if (!form) return;
+    if (form === quiz) {
+      ["age", "experience", "channel"].forEach(function (n) {
+        var r = p[n] && quiz.querySelector('input[name=' + n + '][value="' + p[n] + '"]');
+        if (r) r.checked = true;
+      });
+      if (p.child_name) $("#q-name").value = p.child_name;
+      go(3);
+    }
+    var ph = $("input[name=phone]", form);
+    if (ph && p.phone) ph.value = formatPhone(p.phone);
+    var msg = $(".form-msg", form);
+    msg.textContent = "Вы вошли. Проверьте данные и нажмите кнопку ещё раз";
+    msg.classList.add("ok-msg");
+    setTimeout(function () { form.scrollIntoView({ behavior: "smooth", block: "center" }); }, 150);
+    history.replaceState(null, "", location.pathname);
+  })();
 
   /* Показать или скрыть пароль */
   $$("[data-pw-toggle]").forEach(function (b) {
