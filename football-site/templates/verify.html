@@ -15,7 +15,7 @@
     <form method="post" action="{{ url_for('verify') }}" class="resend">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="resend" value="1">
-      <p class="alt">Письма нет? Проверьте «Спам» или <button type="submit" class="linkbtn">отправьте код ещё раз</button></p>
+      <p class="alt">Письма нет? Проверьте «Спам» или <button type="submit" class="linkbtn" data-wait="{{ wait }}" data-label="отправьте код ещё раз"{% if wait %} disabled{% endif %}>{% if wait %}отправить ещё раз можно через {{ wait }}&nbsp;сек{% else %}отправьте код ещё раз{% endif %}</button></p>
     </form>
   </div></div>
 </section>
