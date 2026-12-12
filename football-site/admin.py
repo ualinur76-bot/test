@@ -376,12 +376,15 @@ def update_application(app_id):
 
 
 @admin_bp.post("/applications/<int:app_id>/delete")
-@need("owner")
+@need("delete_apps")
 def delete_application(app_id):
+    if not q("SELECT id FROM applications WHERE id = ?", (app_id,), one=True):
+        abort(404)
     x("DELETE FROM applications WHERE id = ?", (app_id,))
     _audit("app_deleted", f"#{app_id}")
-    flash(f"Заявка #{app_id} удалена", "ok")
-    return redirect(url_for("admin.applications"))
+    flash(f"Заявка №{app_id} удалена", "ok")
+    back = request.form.get("back", "")
+    return redirect(url_for("admin.dashboard") if back == "dashboard" else url_for("admin.applications"))
 
 
 @admin_bp.get("/applications/export.csv")

@@ -298,10 +298,14 @@ def create_app(test_config=None):
                     "name": clean_text(request.form.get("name"), 80)}
             pw = request.form.get("password", "")
             err = None
-            if not valid_email(form["email"]):
-                err = "Проверьте адрес почты"
+            if not form["name"] and not form["email"]:
+                err = "Заполните имя и почту"
             elif not form["name"]:
-                err = "Укажите имя"
+                err = "Напишите ваше имя"
+            elif not form["email"]:
+                err = "Напишите почту, на неё придёт код"
+            elif not valid_email(form["email"]):
+                err = "В почте ошибка. Пример: name@gmail.com"
             elif not request.form.get("consent"):
                 err = "Отметьте согласие на обработку данных"
             elif not mail_on():
@@ -332,8 +336,10 @@ def create_app(test_config=None):
         if request.method == "POST":
             email = clean_text(request.form.get("email"), 254).lower()
             u = q("SELECT * FROM users WHERE email = ?", (email,), one=True) if valid_email(email) else None
-            if not valid_email(email):
-                flash("Проверьте адрес почты", "error")
+            if not email:
+                flash("Напишите почту, на неё придёт код", "error")
+            elif not valid_email(email):
+                flash("В почте ошибка. Пример: name@gmail.com", "error")
             elif not u:
                 flash(f"Аккаунта с почтой {email} нет. Зарегистрируйтесь: это займёт 10 секунд", "error")
                 return redirect(url_for("register", next=safe_next(request.args.get("next"))))
@@ -434,6 +440,9 @@ def create_app(test_config=None):
         if request.method == "POST":
             email = clean_text(request.form.get("email"), 254).lower()
             pw = request.form.get("password", "")
+            if not email or not pw:
+                flash("Введите почту и пароль", "error")
+                return render_template("login.html", email=email)
             u = q("SELECT * FROM users WHERE email = ?", (email,), one=True)
             now = datetime.now(timezone.utc)
             if u and u["locked_until"] and u["locked_until"] > now.strftime("%Y-%m-%d %H:%M:%S"):
