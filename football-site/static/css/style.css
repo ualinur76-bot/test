@@ -175,8 +175,14 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
 .consent input{margin:2px 0 0;width:16px;height:16px;flex:none;accent-color:var(--ink)}
 .dark .consent{color:#bdbdbd}.dark .consent input{accent-color:var(--accent)}
 .consent a{color:inherit;font-weight:600}
+.need-acc{border:1px solid var(--accent);padding:18px;margin-top:6px}
+.need-acc[hidden]{display:none}
+.need-acc p{font-size:14px;color:#e6e6e6;margin-bottom:14px}
+.need-acc-btns{display:grid;gap:10px}
+.need-acc .btn{min-height:48px;font-size:12px}
 .form-msg{min-height:20px;font-size:14px;margin-top:10px;color:var(--error)}
 .dark .form-msg{color:#ff9b97}
+.form-msg.ok-msg,.dark .form-msg.ok-msg{color:var(--accent)}
 .done{display:none;text-align:center;padding:20px 0}
 .done.on{display:block;animation:fade .3s}
 .done .ok-ico{width:64px;height:64px;border:1px solid var(--accent);display:grid;place-items:center;margin:0 auto 20px;color:var(--accent)}
@@ -355,3 +361,11 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0}
   .faq summary{padding-right:36px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+
+/* Вход по коду из письма */
+.code-input{font-size:26px;letter-spacing:.5em;text-align:center;font-variant-numeric:tabular-nums}
+.code-input::placeholder{letter-spacing:.5em;color:#c4c4c4}
+.alt-sm{margin-top:8px;font-size:13px}
+.resend{margin:0}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;cursor:pointer}
+.linkbtn:hover{color:#000}
