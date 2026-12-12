@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Вход | {{ cfg.SITE_NAME }}{% endblock %}
+{% block main %}
+<section class="auth">
+  <div class="auth-side" aria-hidden="true"></div>
+  <div class="auth-main"><div class="auth-card">
+    <h1>Вход</h1>
+    <p class="lead">Введите почту, пришлём код из&nbsp;6&nbsp;цифр</p>
+    {% include "_flash.html" %}
+    {% with gmode="login", label="Войти через Google" %}{% include "_google.html" %}{% endwith %}
+    <form method="post" action="{{ url_for('login_code', next=nxt) }}" novalidate>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="field"><label for="email">Почта</label><input class="input" id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" value="{{ email }}" placeholder="name@gmail.com" required></div>
+      <button class="btn btn-solid btn-wide" type="submit">Получить код на&nbsp;почту</button>
+    </form>
+    <p class="alt">Нет аккаунта? <a href="{{ url_for('register', next=nxt) }}">Зарегистрироваться</a></p>
+    <p class="alt alt-sm"><a href="{{ url_for('login', pw=1, next=nxt) }}">Войти с&nbsp;паролем</a></p>
+  </div></div>
+</section>
+{% endblock %}

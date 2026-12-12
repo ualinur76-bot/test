@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Код из письма | {{ cfg.SITE_NAME }}{% endblock %}
+{% block main %}
+<section class="auth">
+  <div class="auth-side" aria-hidden="true"></div>
+  <div class="auth-main"><div class="auth-card">
+    <h1>Код из&nbsp;письма</h1>
+    <p class="lead">Отправили на&nbsp;<b>{{ email }}</b>. Код действует 10&nbsp;минут</p>
+    {% include "_flash.html" %}
+    <form method="post" action="{{ url_for('verify') }}" novalidate>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="field"><label for="code">Код</label><input class="input code-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="000000" required autofocus></div>
+      <button class="btn btn-solid btn-wide" type="submit">{{ "Создать кабинет" if purpose == "register" else "Войти в кабинет" }}</button>
+    </form>
+    <form method="post" action="{{ url_for('verify') }}" class="resend">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="resend" value="1">
+      <p class="alt">Письма нет? Проверьте «Спам» или <button type="submit" class="linkbtn">отправьте код ещё раз</button></p>
+    </form>
+  </div></div>
+</section>
+{% endblock %}
