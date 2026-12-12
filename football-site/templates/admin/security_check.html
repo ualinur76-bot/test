@@ -1,0 +1,34 @@
+{% extends "admin/base.html" %}
+{% block title %}Проверка безопасности{% endblock %}
+{% block body %}
+<header class="top"><div><h1>Проверка безопасности</h1><p class="muted">Проверяется только этот сайт: секретные файлы, CORS, панель, HTTPS, заголовки, формы, API и библиотеки</p></div>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="b b-dark" type="submit" data-busy="Проверяю…">{{ 'Проверить ещё раз' if items else 'Запустить проверку' }}</button></form></header>
+
+{% if not items %}
+<section class="card"><p class="muted">Нажмите «Запустить проверку». Займёт 5-15 секунд. Сайт в это время работает как обычно</p></section>
+{% else %}
+<section class="kpis three">
+  <div class="kpi {{ 'accent' if score.bad == 0 }}"><span>Защищено</span><b>{{ score.ok }}</b><small>проверок пройдено</small></div>
+  <div class="kpi"><span>Советы</span><b>{{ score.warn }}</b><small>можно улучшить</small></div>
+  <div class="kpi {{ 'warn' if score.bad }}"><span>Проблемы</span><b>{{ score.bad }}</b><small>{{ 'нужно исправить' if score.bad else 'нет' }}</small></div>
+</section>
+{% for group in items|map(attribute='group')|unique %}
+<section class="card sc-group">
+  <h2>{{ group }}</h2>
+  {% for i in items if i.group == group %}
+  <div class="sc-item sc-{{ i.status }}">
+    <span class="sc-mark" aria-label="{{ {'ok':'в порядке','warn':'совет','bad':'проблема'}[i.status] }}">{{ {'ok':'✓','warn':'!','bad':'✕'}[i.status] }}</span>
+    <div><b>{{ i.name }}</b><small>{{ i.detail }}</small>
+      {% if i.status != 'ok' and (i.why or i.risk or i.fix) %}
+      <dl class="sc-explain">
+        {% if i.why %}<dt>Причина</dt><dd>{{ i.why }}</dd>{% endif %}
+        {% if i.risk %}<dt>Чем грозит</dt><dd>{{ i.risk }}</dd>{% endif %}
+        {% if i.fix %}<dt>Как исправить</dt><dd>{{ i.fix }}</dd>{% endif %}
+      </dl>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

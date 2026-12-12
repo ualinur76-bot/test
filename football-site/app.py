@@ -218,6 +218,7 @@ def create_app(test_config=None):
         return jsonify(ok=True, logged_in=bool(g.user))
 
     @app.post("/api/ping")
+    @rate_limit("ping", 4, 120)
     def api_ping():
         """Сигнал «я на сайте» раз в минуту: так панель видит, сколько людей онлайн."""
         now = time.time()
@@ -490,6 +491,7 @@ def _bootstrap_admin(app):
 DUMMY_HASH = generate_password_hash("dummy-password-for-timing", "scrypt")
 
 
+app_flags = {}
 TRACKED_PAGES = {"index", "policy", "consent", "login", "register", "account"}
 BOT_RE = re.compile(r"bot|crawl|spider|slurp|preview|monitor|headless|python|curl|wget", re.I)
 SOURCES = {"instagram": "Instagram", "google": "Google", "yandex": "Яндекс", "2gis": "2ГИС",
@@ -520,6 +522,15 @@ def track_visit(path):
                 source = "Прямой заход"
         if secrets.randbelow(200) == 0:
             x("DELETE FROM visits WHERE ts < ?", (now - 120 * 86400,))
+        # Защита от засорения базы: одна запись на человека и страницу раз в 5 минут
+        if q("SELECT 1 AS one FROM visits WHERE vhash = ? AND path = ? AND ts > ? LIMIT 1",
+             (vhash, path[:80], now - 300), one=True):
+            return
+        # и не больше 20 000 записей в сутки (при атаке учёт просто приостанавливается)
+        if secrets.randbelow(25) == 0 and q("SELECT COUNT(*) AS n FROM visits WHERE day = ?", (day,), one=True)["n"] > 20000:
+            app_flags["visits_paused_day"] = day
+        if app_flags.get("visits_paused_day") == day:
+            return
         x("INSERT INTO visits (ts, day, vhash, path, device, source) VALUES (?,?,?,?,?,?)",
           (now, day, vhash, path[:80], device, source))
     except Exception as e:  # noqa: BLE001  учёт никогда не ломает страницу
