@@ -12,7 +12,8 @@
     <span class="c-status">{% if 'edit_apps' in can %}<select class="inp sel st-{{ r.status }}" data-field="status" aria-label="Статус заявки {{ r.id }}">
       {% for k, v in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if k == r.status }}>{{ v }}</option>{% endfor %}</select>
       {% else %}<span class="pill-st st-{{ r.status }}">{{ STATUSES[r.status] }}</span>{% endif %}</span>
-    <span class="c-note">{% if 'edit_apps' in can %}<input class="inp" data-field="note" maxlength="500" value="{{ r.note }}" placeholder="Заметка тренера" aria-label="Заметка к заявке {{ r.id }}">{% else %}<small>{{ r.note or '-' }}</small>{% endif %}</span>
+    <span class="c-note">{% if 'edit_apps' in can %}<input class="inp" data-field="note" maxlength="500" value="{{ r.note }}" placeholder="Заметка тренера" aria-label="Заметка к заявке {{ r.id }}">{% else %}<small>{{ r.note or '-' }}</small>{% endif %}
+      {% if 'delete_apps' in can %}<form method="post" action="{{ url_for('admin.delete_application', app_id=r.id) }}" class="del-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.endpoint.split('.')[-1] }}"><button class="linkdel" type="submit" data-confirm="Удалить заявку №{{ r.id }}? Восстановить будет нельзя">Удалить заявку</button></form>{% endif %}</span>
   </div>
   {% endfor %}
 </div>
