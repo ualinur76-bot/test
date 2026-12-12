@@ -39,6 +39,7 @@ ACTIONS = {
     "staff_invited": "Приглашение в команду", "staff_joined": "Помощник принял приглашение",
     "staff_perms": "Изменены права", "staff_removed": "Убран из команды", "invite_cancelled": "Приглашение отменено",
     "admin_granted": "Выданы права владельца", "account_deleted": "Аккаунт удалён",
+    "security_check": "Проверка безопасности",
 }
 
 
@@ -392,6 +393,20 @@ def block_user(uid):
     return redirect(request.referrer or url_for("admin.users"))
 
 
+@admin_bp.post("/users/<int:uid>/delete")
+@need("owner")
+def delete_user(uid):
+    """Удаление аккаунта и заявок родителя по его просьбе (право на удаление персональных данных)."""
+    u = q("SELECT * FROM users WHERE id = ?", (uid,), one=True)
+    if not u or u["role"] == "admin":
+        abort(400)
+    x("DELETE FROM applications WHERE user_id = ?", (uid,))
+    x("DELETE FROM users WHERE id = ?", (uid,))
+    _audit("account_deleted", u["email"])
+    flash(f"Аккаунт {u['email']} и его заявки удалены", "ok")
+    return redirect(url_for("admin.users"))
+
+
 # ---------- Команда (только владелец) ----------
 
 def _form_perms():
@@ -456,6 +471,20 @@ def team_invite_cancel(inv_id):
     x("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL", ("отменено", inv_id))
     _audit("invite_cancelled", f"#{inv_id}")
     return redirect(url_for("admin.team"))
+
+
+# ---------- Проверка безопасности (только этого сайта) ----------
+
+@admin_bp.route("/security-check", methods=["GET", "POST"])
+@need("view_security")
+@rate_limit("selfcheck", 6, 600, post_only=True)
+def security_check():
+    items, score = None, None
+    if request.method == "POST":
+        from selfcheck import run_checks
+        items, score = run_checks(request.host_url, current_app.config["ADMIN_PATH"], current_app.config)
+        _audit("security_check", f"ok={score['ok']} warn={score['warn']} bad={score['bad']}")
+    return render_template("admin/security_check.html", items=items, score=score)
 
 
 # ---------- Журнал безопасности ----------

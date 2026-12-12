@@ -11,7 +11,8 @@
       <span>{{ 'Google' if u.google_sub else '' }}{{ ' + ' if u.google_sub and u.password_hash }}{{ 'Пароль' if u.password_hash }}</span>
       <span>{{ u.apps }}</span>
       <span>{{ (u.last_login_at or '-')[:16] }}</span>
-      <span>{% if 'owner' in can %}<form method="post" action="{{ url_for('admin.block_user', uid=u.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="b b-sm {{ 'b-warn' if not u.is_blocked }}" type="submit">{{ 'Разблокировать' if u.is_blocked else 'Заблокировать' }}</button></form>{% endif %}</span>
+      <span class="u-actions">{% if 'owner' in can %}<form method="post" action="{{ url_for('admin.block_user', uid=u.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="b b-sm" type="submit">{{ 'Разблокировать' if u.is_blocked else 'Заблокировать' }}</button></form>
+        <form method="post" action="{{ url_for('admin.delete_user', uid=u.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="b b-sm b-warn" type="submit" data-confirm="Удалить аккаунт {{ u.email }} и все его заявки? Восстановить будет нельзя">Удалить данные</button></form>{% endif %}</span>
     </div>
     {% endfor %}
   </div>

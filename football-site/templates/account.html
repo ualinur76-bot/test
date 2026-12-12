@@ -37,11 +37,5 @@
     <a class="btn btn-solid" href="/#quiz">Записаться на&nbsp;отбор</a>
   </div>
   {% endif %}
-  <div class="app-list">
-    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-plain" type="submit">Выйти из&nbsp;аккаунта</button></form>
-    {% if user.role != 'admin' %}
-    <form method="post" action="{{ url_for('account_delete') }}" data-confirm="Удалить аккаунт и все заявки без возможности восстановления?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-plain hint" type="submit">Удалить аккаунт и&nbsp;мои данные</button></form>
-    {% endif %}
-  </div>
 </div></section>
 {% endblock %}
