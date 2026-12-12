@@ -41,7 +41,9 @@ Google Authenticator (ключ покажут на экране). Дальше �
    Vercel сам добавит переменную `DATABASE_URL`.
 4. **Settings → Environment Variables:** добавьте `SECRET_KEY`, `DATA_KEY`, `ADMIN_PATH`, `ADMIN_EMAIL`,
    `ADMIN_PASSWORD` (значения в файле `vercel-keys.txt`, который я прислал отдельно).
-   По желанию: `SITE_PHONE`, `SITE_WHATSAPP`, `SITE_TELEGRAM`, `SITE_CITY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+   По желанию: `SITE_PHONE`, `SITE_WHATSAPP`, `SITE_TELEGRAM`, `SITE_CITY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SMTP_USER`, `SMTP_PASSWORD`.
+
+   **Вход по коду из письма.** `SMTP_USER` это Gmail, с которого уходят коды. `SMTP_PASSWORD` это пароль приложения Google (myaccount.google.com/apppasswords, нужна включённая двухэтапная проверка). Пока они не заданы, сайт работает с паролями, как раньше. Код: 6 цифр, 10 минут, 5 попыток, не больше 5 писем в час на адрес; в базе хранится только отпечаток кода.
 5. **Deployments →** у последней сборки **⋯ → Redeploy.**
 6. Откройте `https://ваш-сайт.vercel.app/login`, войдите почтой `ADMIN_EMAIL` и паролем `ADMIN_PASSWORD`,
    затем откройте адрес `ADMIN_PATH` и подключите Google Authenticator.

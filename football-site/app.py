@@ -26,6 +26,7 @@ from security import (check_csrf, clean_text, csrf_token, dec, enc, init_crypto,
 BASE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("site")
 
+from mailer import mail_on, send_code
 from constants import AGE_GROUPS, CHANNELS, EXPERIENCE, PERMS, STATUSES
 
 
@@ -73,6 +74,8 @@ def create_app(test_config=None):
         PERMANENT_SESSION_LIFETIME=timedelta(days=7),
         PREFERRED_URL_SCHEME="https" if prod else "http",
         GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID", ""),
+        SMTP_USER=os.environ.get("SMTP_USER", "").strip(),
+        SMTP_PASSWORD=os.environ.get("SMTP_PASSWORD", "").replace(" ", ""),
         GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
         ADMIN_PATH="/" + os.environ["ADMIN_PATH"].strip("/"),
         ADMIN_EMAIL=os.environ.get("ADMIN_EMAIL", "").strip().lower(),
@@ -167,7 +170,7 @@ def create_app(test_config=None):
         nxt = safe_next(request.args.get("next")) if request else None
         return dict(csrf_token=csrf_token, cfg=app.config, user=u, panel=panel, nxt=nxt,
                     AGE_GROUPS=AGE_GROUPS, STATUSES=STATUSES,
-                    google_on=bool(app.config["GOOGLE_CLIENT_ID"]))
+                    google_on=bool(app.config["GOOGLE_CLIENT_ID"]), code_on=mail_on())
 
     # ---------- Публичные страницы ----------
 
@@ -269,6 +272,9 @@ def create_app(test_config=None):
             err = "Укажите имя" if not name else password_problem(pw)
             if err:
                 flash(err, "error")
+            elif mail_on():
+                payload = enc(json.dumps({"name": form["name"]}))
+                return _start_code(form["email"], "register", payload, request.args.get("next"))
             else:
                 uid = x("INSERT INTO users (email, name, password_hash, created_at) VALUES (?,?,?,?)",
                         (inv["email"], name, generate_password_hash(pw, "scrypt"), now_iso()))
@@ -298,12 +304,15 @@ def create_app(test_config=None):
                 err = "Укажите имя"
             elif not request.form.get("consent"):
                 err = "Отметьте согласие на обработку данных"
-            else:
+            elif not mail_on():
                 err = password_problem(pw)
             if not err and q("SELECT 1 FROM users WHERE email = ?", (form["email"],), one=True):
                 err = "Аккаунт с этой почтой уже есть. Войдите"
             if err:
                 flash(err, "error")
+            elif mail_on():
+                payload = enc(json.dumps({"name": form["name"]}))
+                return _start_code(form["email"], "register", payload, request.args.get("next"))
             else:
                 uid = x("INSERT INTO users (email, name, password_hash, created_at) VALUES (?,?,?,?)",
                         (form["email"], form["name"], generate_password_hash(pw, "scrypt"), now_iso()))
@@ -311,6 +320,108 @@ def create_app(test_config=None):
                 _login(q("SELECT * FROM users WHERE id = ?", (uid,), one=True))
                 return redirect(safe_next(request.args.get("next")) or url_for("account"))
         return render_template("register.html", form=form)
+
+    @app.route("/login/code", methods=["GET", "POST"])
+    @rate_limit("login_code", 10, 600, post_only=True)
+    def login_code():
+        if g.user:
+            return redirect(url_for("account"))
+        if not mail_on():
+            return redirect(url_for("login"))
+        email = ""
+        if request.method == "POST":
+            email = clean_text(request.form.get("email"), 254).lower()
+            u = q("SELECT * FROM users WHERE email = ?", (email,), one=True) if valid_email(email) else None
+            if not valid_email(email):
+                flash("Проверьте адрес почты", "error")
+            elif not u:
+                flash(f"Аккаунта с почтой {email} нет. Зарегистрируйтесь: это займёт 10 секунд", "error")
+                return redirect(url_for("register", next=safe_next(request.args.get("next"))))
+            elif u["is_blocked"]:
+                time.sleep(0.3)
+                flash("Вход для этого аккаунта закрыт. Позвоните нам", "error")
+            else:
+                return _start_code(email, "login", "", request.args.get("next"))
+        return render_template("login_code.html", email=email)
+
+    @app.route("/verify", methods=["GET", "POST"])
+    @rate_limit("verify", 20, 600, post_only=True)
+    def verify():
+        cid = session.get("code_id")
+        row = q("SELECT * FROM email_codes WHERE id = ?", (cid,), one=True) if cid else None
+        if not row or row["expires_at"] < now_iso():
+            session.pop("code_id", None)
+            flash("Код устарел. Запросите новый", "error")
+            return redirect(url_for("login"))
+        if request.method == "POST":
+            if request.form.get("resend"):
+                if row["created_at"] > _ago(60):
+                    flash("Новый код можно запросить через минуту", "error")
+                else:
+                    return _start_code(row["email"], row["purpose"], row["payload"], session.get("code_next"))
+            else:
+                code = re.sub(r"\D", "", request.form.get("code", ""))[:6]
+                if row["attempts"] >= 5:
+                    x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (row["id"],))
+                    session.pop("code_id", None)
+                    flash("Слишком много ошибок. Запросите новый код", "error")
+                    return redirect(url_for("login"))
+                if len(code) == 6 and secrets.compare_digest(_code_hash(row["id"], code), row["code_hash"]):
+                    return _finish_code(row)
+                x("UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?", (row["id"],))
+                time.sleep(0.3)
+                left = 4 - row["attempts"]
+                flash(f"Неверный код. Осталось попыток: {left}" if left > 0 else "Неверный код. Запросите новый", "error")
+        return render_template("verify.html", email=_mask_email(row["email"]), purpose=row["purpose"])
+
+    def _start_code(email, purpose, payload, nxt):
+        # не больше 5 писем на один адрес за час: защита от рассылки спама нашими руками
+        sent = q("SELECT COUNT(*) AS n FROM email_codes WHERE email = ? AND created_at > ?",
+                 (email, _ago(3600)), one=True)["n"]
+        if sent >= 5:
+            flash("Слишком много писем на этот адрес. Попробуйте через час", "error")
+            return redirect(url_for("login"))
+        # старые записи храним час, чтобы работал лимит писем, потом удаляем
+        x("DELETE FROM email_codes WHERE created_at < ?", (_ago(3600),))
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        exp = (datetime.now(timezone.utc) + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+        cid = x("INSERT INTO email_codes (email, purpose, code_hash, payload, created_at, expires_at) VALUES (?,?,?,?,?,?)",
+                (email, purpose, "-", payload, now_iso(), exp))
+        x("UPDATE email_codes SET code_hash = ? WHERE id = ?", (_code_hash(cid, code), cid))
+        if not send_code(email, code, purpose):
+            x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (cid,))
+            flash("Не получилось отправить письмо. Попробуйте позже или войдите через Google", "error")
+            return redirect(url_for("register" if purpose == "register" else "login"))
+        old = session.get("code_id")
+        if old and old != cid:
+            x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (old,))
+        session["code_id"] = cid
+        session["code_next"] = safe_next(nxt) or ""
+        flash("Код отправлен. Проверьте почту и папку «Спам»", "ok")
+        return redirect(url_for("verify"))
+
+    def _finish_code(row):
+        x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (row["id"],))
+        nxt = session.get("code_next") or ""
+        session.pop("code_id", None)
+        if row["purpose"] == "register":
+            if q("SELECT 1 AS one FROM users WHERE email = ?", (row["email"],), one=True):
+                flash("Аккаунт с этой почтой уже есть. Войдите", "error")
+                return redirect(url_for("login"))
+            data = json.loads(dec(row["payload"]))
+            uid = x("INSERT INTO users (email, name, password_hash, created_at) VALUES (?,?,?,?)",
+                    (row["email"], data["name"], None, now_iso()))
+            audit(uid, "register", "email+code")
+        else:
+            u = q("SELECT * FROM users WHERE email = ?", (row["email"],), one=True)
+            if not u or u["is_blocked"]:
+                flash("Вход для этого аккаунта закрыт", "error")
+                return redirect(url_for("login"))
+            uid = u["id"]
+            x("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (uid,))
+            audit(uid, "login", "code")
+        _login(q("SELECT * FROM users WHERE id = ?", (uid,), one=True))
+        return redirect(nxt or url_for("account"))
 
     @app.route("/login", methods=["GET", "POST"])
     @rate_limit("login", 10, 300, post_only=True)
@@ -342,6 +453,8 @@ def create_app(test_config=None):
                     audit(u["id"], "login_failed", "lock" if lock else str(fails))
                 time.sleep(0.3)
                 flash("Неверная почта или пароль", "error")
+        if mail_on() and request.method == "GET" and not request.args.get("pw"):
+            return render_template("login_code.html", email="")
         return render_template("login.html", email=email)
 
     @app.post("/logout")
@@ -548,6 +661,25 @@ def track_visit(path):
           (now, day, vhash, path[:80], device, source))
     except Exception as e:  # noqa: BLE001  учёт никогда не ломает страницу
         log.warning("visit tracking failed: %s", type(e).__name__)
+
+
+def _ago(seconds):
+    return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _code_hash(cid, code):
+    key = current_app_secret()
+    return hashlib.sha256(f"{key}:{cid}:{code}".encode()).hexdigest()
+
+
+def current_app_secret():
+    from flask import current_app
+    return current_app.config["SECRET_KEY"]  # код привязан к секрету сайта: по базе его не подобрать
+
+
+def _mask_email(e):
+    name, _, dom = e.partition("@")
+    return (name[:2] + "***" if len(name) > 2 else name[:1] + "***") + "@" + dom
 
 
 def safe_next(nxt):

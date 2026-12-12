@@ -74,6 +74,16 @@ TABLES = {
         path    TEXT NOT NULL,
         device  TEXT NOT NULL DEFAULT '',
         source  TEXT NOT NULL DEFAULT ''""",
+    # коды из письма: сам код не хранится, только его отпечаток
+    "email_codes": """
+        id          {pk},
+        email       TEXT NOT NULL,
+        purpose     TEXT NOT NULL,
+        code_hash   TEXT NOT NULL,
+        payload     TEXT NOT NULL DEFAULT '',
+        attempts    INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT NOT NULL,
+        expires_at  TEXT NOT NULL""",
     # лимиты запросов хранятся в базе: на Vercel много копий сайта, память у них не общая
     "rate_hits": """
         id   {pk},
@@ -89,6 +99,7 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_visits_ts ON visits(ts)",
     "CREATE INDEX IF NOT EXISTS idx_visits_day ON visits(day)",
     "CREATE INDEX IF NOT EXISTS idx_visits_vhash ON visits(vhash, ts)",
+    "CREATE INDEX IF NOT EXISTS idx_codes_email ON email_codes(email, created_at)",
 ]
 
 
