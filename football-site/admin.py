@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import os
+import re
 import secrets
 import time
 from collections import Counter
@@ -19,6 +20,7 @@ from flask import (Blueprint, Response, abort, current_app, flash, g, jsonify,
 from constants import (AGE_GROUPS, CHANNELS, EXPERIENCE, PERM_PRESETS, PERMS,
                        STATUSES)
 from db import now_iso, q, x
+from mailer import mail_on, send_code
 from werkzeug.security import check_password_hash
 
 from security import (csv_safe, dec, enc, rate_limit, totp_new_secret,
@@ -80,13 +82,16 @@ def guard():
     if now - session.get("adm_seen", now) > IDLE_TTL:
         session.pop("adm_2fa", None)
     session["adm_seen"] = now
-    if request.endpoint in ("admin.two_fa", "admin.setup_2fa", "admin.confirm", "admin.asset"):
+    if request.endpoint in ("admin.two_fa", "admin.setup_2fa", "admin.confirm", "admin.confirm_mail", "admin.asset"):
         return
     if now - session.get("adm_2fa", 0) <= TWO_FA_TTL:
         return
     # Способ подтверждения: пароль (по умолчанию) или код из Google Authenticator (ADMIN_2FA=totp).
     # У аккаунта без пароля (вход только через Google) всегда спрашивается код.
-    if _confirm_mode(g.user) == "password":
+    mode = _confirm_mode(g.user)
+    if mode == "email":
+        return redirect(url_for("admin.confirm_mail"))
+    if mode == "password":
         return redirect(url_for("admin.confirm"))
     if not g.user["totp_secret_enc"]:
         return redirect(url_for("admin.setup_2fa"))
@@ -94,9 +99,74 @@ def guard():
 
 
 def _confirm_mode(u):
-    if os.environ.get("ADMIN_2FA", "password").lower() == "totp" or not u["password_hash"]:
+    """totp, если явно включён ADMIN_2FA=totp; иначе код на почту, если почта настроена;
+    иначе повторный пароль; аккаунту без пароля и без почты остаётся только приложение-код."""
+    if os.environ.get("ADMIN_2FA", "").lower() == "totp":
         return "totp"
-    return "password"
+    if mail_on():
+        return "email"
+    return "password" if u["password_hash"] else "totp"
+
+
+def _mail_hash(cid, code):
+    return hashlib.sha256(f"{current_app.config['SECRET_KEY']}:adm:{cid}:{code}".encode()).hexdigest()
+
+
+def _ts(delta):
+    return (datetime.now(timezone.utc) + timedelta(seconds=delta)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+@admin_bp.route("/confirm-mail", methods=["GET", "POST"])
+@rate_limit("admmail", 15, 600, post_only=True)
+def confirm_mail():
+    """Вход в панель по коду, который приходит на почту аккаунта."""
+    if _confirm_mode(g.user) != "email":
+        return redirect(url_for("admin.dashboard"))
+    email = g.user["email"]
+    cid = session.get("adm_code_id")
+    row = q("SELECT * FROM email_codes WHERE id = ? AND email = ? AND purpose = 'admin'", (cid, email), one=True) if cid else None
+    if row and row["expires_at"] < now_iso():
+        row = None
+    if request.method == "POST":
+        if request.form.get("send"):
+            if row and row["created_at"] > _ts(-60):
+                flash("Новый код можно запросить через минуту", "error")
+            elif q("SELECT COUNT(*) AS n FROM email_codes WHERE email = ? AND created_at > ?", (email, _ts(-3600)), one=True)["n"] >= 5:
+                flash("Слишком много писем за час. Попробуйте позже", "error")
+            else:
+                code = f"{secrets.randbelow(1_000_000):06d}"
+                new = x("INSERT INTO email_codes (email, purpose, code_hash, payload, created_at, expires_at) VALUES (?,?,?,?,?,?)",
+                        (email, "admin", "-", "", now_iso(), _ts(600)))
+                x("UPDATE email_codes SET code_hash = ? WHERE id = ?", (_mail_hash(new, code), new))
+                if row:
+                    x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (row["id"],))
+                if send_code(email, code, "admin"):
+                    session["adm_code_id"] = new
+                    flash("Код отправлен. Проверьте почту и папку «Спам»", "ok")
+                else:
+                    x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (new,))
+                    flash("Не получилось отправить письмо. Проверьте SMTP_USER и SMTP_PASSWORD в Vercel", "error")
+            return redirect(url_for("admin.confirm_mail"))
+        code = re.sub(r"\D", "", request.form.get("code", ""))[:6]
+        if not row:
+            flash("Сначала получите код", "error")
+        elif row["attempts"] >= 5:
+            x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (row["id"],))
+            flash("Слишком много ошибок. Получите новый код", "error")
+        elif len(code) == 6 and secrets.compare_digest(_mail_hash(row["id"], code), row["code_hash"]):
+            x("UPDATE email_codes SET expires_at = '', code_hash = '-' WHERE id = ?", (row["id"],))
+            session.pop("adm_code_id", None)
+            session["adm_2fa"] = time.time()
+            _audit("admin_login", "email code")
+            return redirect(url_for("admin.dashboard"))
+        else:
+            x("UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?", (row["id"],))
+            _audit("admin_2fa_failed", "email code")
+            time.sleep(0.5)
+            flash("Неверный код", "error")
+        return redirect(url_for("admin.confirm_mail"))
+    name, _, dom = email.partition("@")
+    return render_template("admin/confirm_mail.html", sent=bool(row), masked=name[:2] + "***@" + dom)
 
 
 @admin_bp.route("/confirm", methods=["GET", "POST"])

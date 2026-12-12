@@ -19,7 +19,7 @@ def mail_on() -> bool:
 
 def send_code(to_email: str, code: str, purpose: str) -> bool:
     c = current_app.config
-    what = "подтверждения регистрации" if purpose == "register" else "входа"
+    what = {"register": "подтверждения регистрации", "admin": "входа в панель управления"}.get(purpose, "входа")
     subject = f"Код {what}: {code}"
     text = (f"Ваш код {what} на сайте {c['SITE_NAME']}: {code}\n\n"
             "Код действует 10 минут. Никому его не сообщайте, сотрудники академии его не спрашивают.\n"

@@ -229,12 +229,14 @@ def run_checks(base_url, admin_path, cfg):
                            why="Переменная нужна только для первого входа",
                            risk="Если кто-то получит доступ к настройкам Vercel, увидит пароль",
                            fix="Vercel → Environment Variables → удалите ADMIN_PASSWORD"))
-    mode = os.environ.get("ADMIN_2FA", "password").lower()
-    items.append(_item("Настройки", "Подтверждение входа в панель", OK if mode == "totp" else WARN,
-                       "Код из Google Authenticator" if mode == "totp" else "Повторный пароль",
-                       why="" if mode == "totp" else "Для входа достаточно знать пароль",
-                       risk="" if mode == "totp" else "Украденный пароль даёт доступ к панели",
-                       fix="" if mode == "totp" else "Когда будете готовы: ADMIN_2FA=totp в Vercel"))
+    mode = os.environ.get("ADMIN_2FA", "").lower()
+    mail = bool(os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASSWORD"))
+    strong = mode == "totp" or mail
+    items.append(_item("Настройки", "Подтверждение входа в панель", OK if strong else WARN,
+                       "Код из Google Authenticator" if mode == "totp" else ("Код на почту" if mail else "Повторный пароль"),
+                       why="" if strong else "Для входа достаточно знать пароль",
+                       risk="" if strong else "Украденный пароль даёт доступ к панели",
+                       fix="" if strong else "Добавьте SMTP_USER и SMTP_PASSWORD в Vercel: панель будет спрашивать код из письма"))
     items.append(_item("Настройки", "Банковские карты", OK, "Сайт не принимает и не хранит данные карт"))
     items.append(_item("Настройки", "Секреты в коде", OK, "Ключи только в переменных окружения, .env в .gitignore"))
 
