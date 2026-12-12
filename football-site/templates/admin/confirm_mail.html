@@ -1,0 +1,23 @@
+{% extends "admin/base.html" %}{% set bare = true %}
+{% block title %}Подтверждение{% endblock %}
+{% block body %}
+<div class="lock">
+  <h1>Вход в панель</h1>
+  {% if sent %}
+  <p class="muted">Код отправлен на {{ masked }}. Он действует 10 минут</p>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input class="inp code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" autofocus required placeholder="Код из письма" aria-label="Код из письма">
+    <button class="b b-dark wide" type="submit">Войти в панель</button>
+  </form>
+  <form method="post" class="mt-s"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="send" value="1">
+    <button class="b wide" type="submit">Отправить код ещё раз</button>
+  </form>
+  {% else %}
+  <p class="muted">Пришлём код из 6 цифр на {{ masked }}</p>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="send" value="1">
+    <button class="b b-dark wide" type="submit">Получить код на почту</button>
+  </form>
+  {% endif %}
+  <p class="muted small mt-s">Код спрашивается раз в 8 часов и после 30 минут бездействия</p>
+</div>
+{% endblock %}
